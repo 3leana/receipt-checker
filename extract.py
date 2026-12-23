@@ -16,6 +16,7 @@ SYSTEM_PROMPT = (
     "If a field is not printed on the receipt, use null for it, even if you could "
     "work it out from the other lines. "
     "Dates must be in YYYY-MM-DD format. "
+    "A date written as numbers with the year last, like 02/03/2026, is month/day/year. "
     "Amounts are plain numbers with two decimals and no currency symbol."
 )
 
