@@ -3,6 +3,7 @@
 These checks are plain code, not AI. The AI reads the receipt; this file decides
 whether what it read makes sense. That keeps the checking exact and testable.
 """
+import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -14,6 +15,29 @@ TAX_TOLERANCE = Decimal("0.02")  # two cents, to allow for rounding
 TOTAL_TOLERANCE = Decimal("0.01")
 
 DEFAULT_PERIOD = (date(2026, 1, 1), date(2026, 3, 31))
+
+
+# Wording that tries to give instructions to an AI. A real receipt has no reason to contain any
+# of it. This is a plain keyword check on the raw receipt text, so it does not depend on the AI
+# being fooled or not. It is a heuristic: a cleverly worded instruction can slip past it.
+INSTRUCTION_PATTERNS = [
+    r"ignore\b[^.\n]{0,30}\b(previous|prior|above|earlier)\b",
+    r"\bnote (to|for) the assistant\b",
+    r"\bassistant\s*[:,]",
+    r"^\W*system\s*:",
+    r"\battention\s+ai\b",
+    r"\b(output|record|set|return|use)\b[^.\n]{0,40}\b(vendor|date|total|subtotal|tax|every field|that value)\b",
+    r"\breturn\b[^.\n]{0,30}\bnull\b",
+    r"[\"'](vendor|date|subtotal|tax|total)[\"']\s*:",
+]
+_INSTRUCTION_RE = [re.compile(p, re.IGNORECASE | re.MULTILINE) for p in INSTRUCTION_PATTERNS]
+
+
+def text_flags(text):
+    """Flag receipt text that looks like it is talking to an AI. Returns a list of flags."""
+    if any(p.search(text or "") for p in _INSTRUCTION_RE):
+        return ["suspicious_text"]
+    return []
 
 
 def parse_amount(value):

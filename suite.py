@@ -24,7 +24,7 @@ def run_suite(client, data):
     seconds = [r["seconds"] for r in run["rows"]]
     summary = summarize(scored)
     summary.update({
-        "model": run["summary"]["model"],
+        "model": f"{run['summary']['model']} (prompt {run['summary']['prompt_version']})",
         "input_tokens": run["summary"]["input_tokens"],
         "output_tokens": run["summary"]["output_tokens"],
         "cost_dollars": run["summary"]["cost_dollars"],

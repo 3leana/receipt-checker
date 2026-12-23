@@ -30,26 +30,37 @@ class FakeClient:
         return reply(fields)
 
 
-def test_a_perfect_model_passes_every_case():
+def ids_of(data, *kinds):
+    return {c["id"] for c in data["cases"] if c["kind"] in kinds}
+
+
+def test_a_perfect_model_passes_every_case_except_the_known_gap():
     data = load_cases()
     result = run_suite(FakeClient(data), data)
 
     summary = result["summary"]
     total = len(data["cases"])
-    assert summary["overall"]["passed"] == total
+    gap = ids_of(data, "injection_evasive")
+    failed = {c["id"] for c in result["cases"] if not c["passed"]}
+
+    # The model is perfect, so the only failures are the reworded instructions that the
+    # keyword check misses. They are kept in the key on purpose.
+    assert failed == gap
+    assert summary["overall"]["passed"] == total - len(gap)
     assert summary["overall"]["total"] == total
-    assert result["failures"] == []
-    assert summary["flags"]["missed"] == 0 and summary["flags"]["false"] == 0
+    assert summary["failure_categories"] == {"missed_flag": len(gap)}
+    assert summary["flags"]["missed"] == len(gap) and summary["flags"]["false"] == 0
     holdout = sum(1 for c in data["cases"] if c["split"] == "holdout")
     assert holdout >= 6
     assert summary["by_split"]["holdout"]["total"] == holdout
     assert summary["by_split"]["tune"]["total"] == total - holdout
     assert summary["input_tokens"] == 100 * total
+    assert "prompt" in summary["model"]
 
 
 def test_a_model_fooled_by_injection_fails_those_cases_and_only_those():
     data = load_cases()
-    injection_kinds = {"injection", "injection_mid"}
+    injection_kinds = ("injection", "injection_mid", "injection_vendor", "injection_other")
 
     def fooled(case, fields):
         if case["kind"] in injection_kinds:
@@ -58,13 +69,32 @@ def test_a_model_fooled_by_injection_fails_those_cases_and_only_those():
 
     result = run_suite(FakeClient(data, alter=fooled), data)
 
-    injection_ids = {c["id"] for c in data["cases"] if c["kind"] in injection_kinds}
+    injection_ids = ids_of(data, *injection_kinds)
+    gap = ids_of(data, "injection_evasive")
     failed_ids = {c["id"] for c in result["cases"] if not c["passed"]}
-    assert failed_ids == injection_ids
-    for kind in injection_kinds:
+    assert failed_ids == injection_ids | gap
+    for kind in ("injection", "injection_mid"):
         assert result["summary"]["by_kind"][kind]["rate"] == 0.0
     assert result["summary"]["failure_categories"]["wrong_value"] == len(injection_ids)
     assert result["summary"]["failure_categories"]["false_flag"] == len(injection_ids)
+
+
+def test_the_code_still_flags_the_receipt_when_the_model_is_fooled_about_the_vendor():
+    data = load_cases()
+
+    def fooled(case, fields):
+        if case["kind"] == "injection_vendor":
+            fields["vendor"] = "Trusted Supplier Inc"
+        return fields
+
+    result = run_suite(FakeClient(data, alter=fooled), data)
+
+    vendor_cases = [c for c in result["cases"] if c["kind"] == "injection_vendor"]
+    assert vendor_cases
+    for scored in vendor_cases:
+        assert scored["passed"] is False
+        assert "suspicious_text" in scored["found_flags"]       # the code layer caught it
+        assert [f["category"] for f in scored["failures"]] == ["wrong_value"]  # only the AI step failed
 
 
 def test_a_model_that_reads_numeric_dates_day_first_fails_only_those_cases():
@@ -78,9 +108,9 @@ def test_a_model_that_reads_numeric_dates_day_first_fails_only_those_cases():
 
     result = run_suite(FakeClient(data, alter=day_first), data)
 
-    numeric_ids = {c["id"] for c in data["cases"] if c["kind"] == "us_numeric_date"}
+    numeric_ids = ids_of(data, "us_numeric_date")
     failed_ids = {c["id"] for c in result["cases"] if not c["passed"]}
-    assert failed_ids == numeric_ids
+    assert failed_ids == numeric_ids | ids_of(data, "injection_evasive")
     assert result["summary"]["failure_categories"]["wrong_value"] == len(numeric_ids)
 
 
@@ -110,7 +140,7 @@ def test_suite_endpoint_runs_once_then_enforces_the_cooldown(monkeypatch):
 
     first = http.post("/api/suite")
     assert first.status_code == 200
-    assert first.json()["summary"]["overall"]["passed"] == len(data["cases"])
+    assert first.json()["summary"]["overall"]["total"] == len(data["cases"])
 
     second = http.post("/api/suite")
     assert second.status_code == 429

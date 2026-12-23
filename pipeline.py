@@ -6,8 +6,8 @@ import time
 
 import anthropic
 
-from checks import run_checks
-from extract import MODEL, extract_receipt
+from checks import run_checks, text_flags
+from extract import MODEL, extract_receipt, prompt_version
 
 
 def process_receipts(client, chunks, period):
@@ -35,6 +35,10 @@ def process_receipts(client, chunks, period):
     for r, flags in zip(read_rows, all_flags):
         r["flags"] = flags
 
+    # A plain keyword check on the raw text. It does not depend on what the AI read.
+    for r, chunk in zip(rows, chunks):
+        r["flags"] = r["flags"] + text_flags(chunk)
+
     summary = {
         "receipts_in": len(chunks),
         "rows_out": len(rows),
@@ -46,6 +50,7 @@ def process_receipts(client, chunks, period):
         "cost_dollars": sum(r["cost_dollars"] for r in rows),
         "wall_seconds": round(time.perf_counter() - wall_start, 3),
         "model": MODEL,
+        "prompt_version": prompt_version(),
         "period": {"start": period_start.isoformat(), "end": period_end.isoformat()},
     }
     return {"summary": summary, "rows": rows}
