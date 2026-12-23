@@ -90,7 +90,7 @@ textarea {
 .thumbs img { display: block; width: 96px; height: 120px; object-fit: contain; background: #f4f4f4; border: 1px solid var(--line); border-radius: var(--r); }
 .thumbs span { display: block; font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thumbs button {
-  position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; line-height: 18px; padding: 0;
+  position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center;
   font: inherit; cursor: pointer; background: var(--ink); color: #fff; border: 0; border-radius: var(--r);
 }
 
@@ -135,13 +135,24 @@ td.name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-spa
   .tiles { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* Sample receipts gallery and popup */
-.samples { margin-top: 2rem; }
-.samples h2 { font-size: 1.1rem; font-weight: 700; margin: 0 0 0.2rem; }
-.samples h3 { font-size: 0.9rem; font-weight: 400; color: var(--muted); margin: 1.1rem 0 0.5rem; }
+/* Photo box: Upload and Samples tabs, gallery, popup */
+.photobox { border: 1px dashed #999; border-radius: var(--r); overflow: hidden; }
+.photobox .drop { border: 0; border-radius: 0; }
+.photo-tabs { display: flex; gap: 0.25rem; padding: 0.6rem 0.75rem 0; border-bottom: 1px solid var(--line); }
+.photo-tabs button {
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  padding: 0.55rem 0.9rem; font: inherit; color: var(--muted); cursor: pointer;
+}
+.photo-tabs button:hover { color: var(--ink); }
+.photo-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.photo-tabs button:focus-visible { outline: 2px solid #4853EA; outline-offset: -2px; }
+.pane-samples { padding: 0.9rem 1rem 1.1rem; }
+.pane-samples > p.note { margin: 0 0 0.25rem; }
+.pane-samples h3 { font-size: 0.9rem; font-weight: 400; color: var(--muted); margin: 1.1rem 0 0.5rem; }
 .samples-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.75rem; }
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.6rem; padding: 0; margin: 0; list-style: none; }
-.gallery li { display: flex; }
+.samples-row h3 { margin-top: 0.6rem; }
+.gallery { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem; padding: 0; margin: 0; list-style: none; }
+.gallery li { position: relative; display: flex; }
 .sample-tile {
   display: block; width: 100%; height: 100%; padding: 0; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
   background: #fff; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden;
@@ -149,10 +160,18 @@ td.name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-spa
 }
 .sample-tile:hover { border-color: var(--ink); transform: translateY(-1px); }
 .sample-tile:focus-visible { outline: 2px solid #4853EA; outline-offset: 2px; }
+.gallery li.selected .sample-tile { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .sample-tile img { display: block; width: 100%; height: 110px; object-fit: contain; background: #f4f4f4; }
 .sample-name { display: block; padding: 0.4rem 0.5rem 0; font-size: 0.8rem; line-height: 1.3; }
 .sample-tag { display: block; padding: 0 0.5rem 0.45rem; font-size: 0.72rem; color: var(--muted); }
 .sample-name:last-child { padding-bottom: 0.45rem; }
+.tick, .zoom { position: absolute; top: 6px; width: 24px; height: 24px; border-radius: var(--r); display: flex; align-items: center; justify-content: center; }
+.tick { left: 6px; background: var(--ink); color: #fff; pointer-events: none; display: none; }
+.gallery li.selected .tick { display: flex; }
+.zoom { right: 6px; padding: 0; background: #fff; color: var(--ink); border: 1px solid var(--line); cursor: pointer; }
+.zoom:hover { border-color: var(--ink); background: #f4f4f4; }
+.zoom:focus-visible { outline: 2px solid #4853EA; outline-offset: 2px; }
+.tick svg, .zoom svg { width: 15px; height: 15px; }
 .expect { margin: 0.75rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; }
 .expect li { margin-bottom: 0.3rem; }
 
@@ -162,4 +181,26 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 .dlg-body img { display: block; width: 100%; max-height: 75vh; object-fit: contain; background: #f4f4f4; border: 1px solid var(--line); border-radius: var(--r); }
 .dlg-text h2 { font-size: 1.15rem; font-weight: 700; margin: 0 0 0.25rem; }
 .dlg-text p { margin: 0 0 0.75rem; }
-@media (max-width: 640px) { .dlg-body { grid-template-columns: 1fr; } }
+.dlg-x { position: absolute; top: 0.5rem; right: 0.5rem; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: var(--r); color: var(--bad); cursor: pointer; }
+.dlg-x:hover { background: #fdecec; }
+.dlg-x:focus-visible { outline: 2px solid var(--bad); outline-offset: 1px; }
+.dlg-x svg { width: 22px; height: 22px; }
+.dlg-text { padding-right: 1.5rem; }
+@media (max-width: 640px) { .dlg-body { grid-template-columns: 1fr; padding-top: 2.5rem; } .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+td.problems { min-width: 14rem; }
+td.problems div + div { margin-top: 0.4rem; }
+
+.btn-clear { margin-left: auto; padding: 0.2rem 0.6rem; font: inherit; font-size: 0.85rem; color: var(--bad); background: #fff; border: 1px solid var(--bad); border-radius: var(--r); cursor: pointer; }
+.btn-clear:hover { background: var(--bad); color: #fff; }
+.btn-clear:focus-visible { outline: 2px solid var(--bad); outline-offset: 2px; }
+
+.thumbs button svg { width: 12px; height: 12px; }
+
+.thumbs img { cursor: zoom-in; transition: border-color 0.15s; }
+.thumbs img:hover { border-color: var(--ink); }
+.thumbs img:focus-visible { outline: 2px solid #4853EA; outline-offset: 2px; }
+
+.photos-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.photos-bar .note { margin-right: auto; }
+.photos-bar .btn-clear { margin-left: 0; margin-top: 0.5rem; flex-shrink: 0; }

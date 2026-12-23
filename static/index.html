@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Average+Sans&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
   <div class="top">
@@ -24,33 +24,46 @@
 
   <section id="panel-text">
     <textarea id="input" maxlength="4000" aria-label="Receipt text" placeholder="Paste receipts here. Separate receipts with a line containing only ---"></textarea>
-    <div class="actions"><button type="button" class="btn quiet" id="sample">Load sample</button></div>
+    <div class="actions"><button type="button" class="btn quiet" id="sample">Load sample</button><button type="button" class="btn-clear" id="clear-text" hidden>Clear text</button></div>
   </section>
 
   <section id="panel-photo" hidden>
-    <label class="drop" id="drop" tabindex="0">
-      <input type="file" id="files" accept="image/jpeg,image/png" multiple>
-      Drop photos here or click to choose
-    </label>
-    <p class="note">JPG or PNG, up to 5 receipts. Photos are shrunk in your browser, read once, and not kept.</p>
+    <div class="photobox">
+      <div class="photo-tabs" role="tablist" aria-label="Where the photos come from">
+        <button type="button" role="tab" id="tab-upload" aria-selected="true" aria-controls="pane-upload">Upload</button>
+        <button type="button" role="tab" id="tab-samples" aria-selected="false" aria-controls="pane-samples">Samples</button>
+      </div>
+      <div id="pane-upload" role="tabpanel" aria-labelledby="tab-upload">
+        <label class="drop" id="drop" tabindex="0">
+          <input type="file" id="files" accept="image/jpeg,image/png" multiple>
+          Drop photos here or click to choose
+        </label>
+      </div>
+      <div class="pane-samples" id="pane-samples" role="tabpanel" aria-labelledby="tab-samples" hidden>
+        <p class="note">Fake receipts for trying the checker. Click a receipt to select it, or the eye icon to see it larger.</p>
+        <div class="samples-row">
+          <h3>Everyday receipts</h3>
+          <button type="button" class="btn quiet" id="use-three">Use all three</button>
+        </div>
+        <ul class="gallery" id="gallery-everyday"></ul>
+        <h3>Test cases</h3>
+        <ul class="gallery" id="gallery-tests"></ul>
+      </div>
+    </div>
+    <div class="photos-bar">
+      <p class="note">JPG or PNG, up to 5 receipts. Photos are shrunk in your browser, read once, and not kept.</p>
+      <button type="button" class="btn-clear" id="clear-photos" hidden>Clear photos</button>
+    </div>
     <ul class="thumbs" id="thumbs"></ul>
     <ul class="expect" id="expect" hidden></ul>
     <p class="note" id="expect-period" hidden>A reporting period is on, so dates outside it will also be flagged.</p>
 
-    <section class="samples" aria-labelledby="samples-h">
-      <h2 id="samples-h">Sample receipts</h2>
-      <p class="note">Fake receipts for trying the checker. Click one to see it larger.</p>
-      <div class="samples-row">
-        <h3>Everyday receipts</h3>
-        <button type="button" class="btn quiet" id="use-three">Use all three</button>
-      </div>
-      <ul class="gallery" id="gallery-everyday"></ul>
-      <h3>Test cases</h3>
-      <ul class="gallery" id="gallery-tests"></ul>
-    </section>
   </section>
 
   <dialog id="sample-dialog" aria-labelledby="dlg-title">
+    <button type="button" class="dlg-x" id="dlg-close" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
     <div class="dlg-body">
       <img id="dlg-img" alt="">
       <div class="dlg-text">
@@ -58,8 +71,7 @@
         <p id="dlg-tag" class="note"></p>
         <p id="dlg-text"></p>
         <div class="actions">
-          <button type="button" class="btn" id="dlg-add">Add this receipt</button>
-          <button type="button" class="btn quiet" id="dlg-close">Close</button>
+          <button type="button" class="btn" id="dlg-add">Select this receipt</button>
         </div>
       </div>
     </div>
@@ -164,9 +176,19 @@
       showPeriodFields();
     }
 
+    function updateClear() { $("clear-text").hidden = $("input").value === ""; }
+    $("input").addEventListener("input", updateClear);
+
     $("sample").addEventListener("click", () => {
       $("input").value = SAMPLE;
       setPeriod("", "");
+      updateClear();
+    });
+
+    $("clear-text").addEventListener("click", () => {
+      $("input").value = "";
+      updateClear();
+      $("input").focus();
     });
 
     // ---------- photos ----------
@@ -213,7 +235,9 @@
     }
 
     function renderThumbs() {
+      $("clear-photos").hidden = photos.length === 0;
       updateExpectations();
+      syncGallery();
       const list = $("thumbs");
       list.replaceChildren();
       photos.forEach((p, i) => {
@@ -221,11 +245,18 @@
         const img = document.createElement("img");
         img.src = p.url;
         img.alt = "";
+        img.tabIndex = 0;
+        img.setAttribute("role", "button");
+        img.setAttribute("aria-label", `See ${p.name} larger`);
+        img.addEventListener("click", () => openPhoto(p));
+        img.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPhoto(p); }
+        });
         const label = document.createElement("span");
         label.textContent = p.name;
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.textContent = "x";
+        remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
         remove.setAttribute("aria-label", `Remove ${p.name}`);
         remove.addEventListener("click", () => {
           URL.revokeObjectURL(p.url);
@@ -236,6 +267,13 @@
         list.append(li);
       });
     }
+
+    $("clear-photos").addEventListener("click", () => {
+      errorEl.textContent = "";
+      photos.forEach(p => URL.revokeObjectURL(p.url));
+      photos = [];
+      renderThumbs();
+    });
 
     // Sample receipts are fake. The three everyday ones are dated November and December, and one is
     // dated 2025 on purpose, so with the period on it shows up as a problem. The test cases were made
@@ -324,10 +362,37 @@
     $("use-period").addEventListener("change", updateExpectations);
 
     // ---------- gallery and popup ----------
+    const ICON_TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+    const ICON_ZOOM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>';
+
+    function isSelected(sample) { return photos.some(p => p.name === sample.file); }
+
+    // Click a tile to select or unselect it. The magnifier opens the larger view.
+    async function toggleSample(sample) {
+      errorEl.textContent = "";
+      const i = photos.findIndex(p => p.name === sample.file);
+      if (i >= 0) {
+        URL.revokeObjectURL(photos[i].url);
+        photos.splice(i, 1);
+        renderThumbs();
+        return true;
+      }
+      return addSample(sample);
+    }
+
+    function syncGallery() {
+      document.querySelectorAll(".gallery li").forEach(li => {
+        const on = isSelected(li._sample);
+        li.classList.toggle("selected", on);
+        li.querySelector(".sample-tile").setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+
     function buildGallery(id, group) {
       const ul = $(id);
       SAMPLES.filter(s => s.group === group).forEach(s => {
         const li = document.createElement("li");
+        li._sample = s;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "sample-tile";
@@ -345,9 +410,19 @@
           tag.textContent = s.tag;
           btn.append(tag);
         }
-        btn.setAttribute("aria-label", `${s.label}${s.tag ? ", " + s.tag : ""}. Open larger.`);
-        btn.addEventListener("click", () => openSample(s));
-        li.append(btn);
+        btn.setAttribute("aria-label", `${s.label}${s.tag ? ", " + s.tag : ""}`);
+        btn.setAttribute("aria-pressed", "false");
+        btn.addEventListener("click", () => toggleSample(s));
+        const tick = document.createElement("span");
+        tick.className = "tick";
+        tick.innerHTML = ICON_TICK;
+        const zoom = document.createElement("button");
+        zoom.type = "button";
+        zoom.className = "zoom";
+        zoom.setAttribute("aria-label", `See ${s.label} larger`);
+        zoom.innerHTML = ICON_ZOOM;
+        zoom.addEventListener("click", () => openSample(s));
+        li.append(btn, tick, zoom);
         ul.append(li);
       });
     }
@@ -356,17 +431,21 @@
 
     const dialog = $("sample-dialog");
     let openedSample = null;
+    let openedPhoto = null;
 
     function refreshAddButton() {
       const btn = $("dlg-add");
-      const has = openedSample && photos.some(p => p.name === openedSample.file);
+      if (openedPhoto) { btn.disabled = false; btn.textContent = "Remove from selection"; return; }
+      const has = openedSample && isSelected(openedSample);
       const full = photos.length >= MAX_PHOTOS;
-      btn.disabled = has || full;
-      btn.textContent = has ? "Already added" : full ? `Limit of ${MAX_PHOTOS} reached` : "Add this receipt";
+      btn.disabled = !has && full;
+      btn.textContent = has ? "Remove from selection" : full ? `Limit of ${MAX_PHOTOS} reached` : "Select this receipt";
     }
 
     function openSample(s) {
       openedSample = s;
+      openedPhoto = null;
+      $("dlg-text").hidden = false;
       $("dlg-img").src = s.path;
       $("dlg-img").alt = `Fake receipt: ${s.label}`;
       $("dlg-title").textContent = s.label;
@@ -376,12 +455,45 @@
       dialog.showModal();
     }
 
+    // A chosen photo opens larger when its thumbnail is clicked. Samples reuse their own popup.
+    function openPhoto(p) {
+      const sample = SAMPLE_BY_FILE[p.name];
+      if (sample) { openSample(sample); return; }
+      openedSample = null;
+      openedPhoto = p;
+      $("dlg-img").src = p.url;
+      $("dlg-img").alt = `Your photo: ${p.name}`;
+      $("dlg-title").textContent = p.name;
+      $("dlg-tag").textContent = "Your photo";
+      $("dlg-text").hidden = true;
+      refreshAddButton();
+      dialog.showModal();
+    }
+
     $("dlg-close").addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
     $("dlg-add").addEventListener("click", async () => {
-      if (openedSample && await addSample(openedSample)) dialog.close();
+      if (openedPhoto) {
+        const i = photos.indexOf(openedPhoto);
+        if (i >= 0) { URL.revokeObjectURL(photos[i].url); photos.splice(i, 1); renderThumbs(); }
+        openedPhoto = null;
+        dialog.close();
+        return;
+      }
+      if (openedSample && await toggleSample(openedSample)) dialog.close();
       else refreshAddButton();
     });
+
+    // ---------- Upload and Samples tabs ----------
+    function showTab(name) {
+      const samples = name === "samples";
+      $("tab-upload").setAttribute("aria-selected", samples ? "false" : "true");
+      $("tab-samples").setAttribute("aria-selected", samples ? "true" : "false");
+      $("pane-upload").hidden = samples;
+      $("pane-samples").hidden = !samples;
+    }
+    $("tab-upload").addEventListener("click", () => showTab("upload"));
+    $("tab-samples").addEventListener("click", () => showTab("samples"));
 
     const drop = $("drop");
     const fileInput = $("files");
@@ -448,6 +560,31 @@
     });
 
     // ---------- results ----------
+    function problemText(code, f) {
+      if (code === "missing_field") {
+        const absent = [];
+        if (!String(f.vendor ?? "").trim()) absent.push("vendor name");
+        if (f.date == null || f.date === "") absent.push("date");
+        if (f.total == null || f.total === "") absent.push("total");
+        if (absent.length) {
+          const list = absent.length > 1 ? absent.slice(0, -1).join(", ") + " and " + absent[absent.length - 1] : absent[0];
+          return "Missing " + list;
+        }
+      }
+      return FLAG_LABELS[code] || code;
+    }
+
+    function problemCell(flags, f) {
+      const td = document.createElement("td");
+      td.className = "bad problems";
+      for (const code of flags) {
+        const line = document.createElement("div");
+        line.textContent = problemText(code, f);
+        td.append(line);
+      }
+      return td;
+    }
+
     function cell(text, className) {
       const td = document.createElement("td");
       td.textContent = text;
@@ -486,7 +623,7 @@
         } else if (row.flags.length === 0) {
           tr.append(cell("None", "good"));
         } else {
-          tr.append(cell(row.flags.map(code => FLAG_LABELS[code] || code).join("; "), "bad"));
+          tr.append(problemCell(row.flags, f));
         }
         tbody.append(tr);
       }
