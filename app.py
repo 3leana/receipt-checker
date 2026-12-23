@@ -7,16 +7,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from checks import DEFAULT_PERIOD, run_checks
+from extract import MODEL, extract_receipt, split_receipts
+
 load_dotenv()
 
-MODEL = "claude-haiku-5-5"
-
-# Price in dollars per million tokens. Check the pricing page and update if it has changed.
-PRICE_IN_PER_MTOK = 0.10
-PRICE_OUT_PER_MTOK = 0.50
-
 MAX_INPUT_CHARS = 4000
-MAX_OUTPUT_TOKENS = 500
+MAX_RECEIPTS = 10
 
 # The key is read from the environment on the server. It never reaches the browser.
 client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", "missing"))
@@ -24,42 +21,54 @@ client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", "missin
 app = FastAPI()
 
 
-class RunRequest(BaseModel):
+class CheckRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=MAX_INPUT_CHARS)
 
 
-def cost_in_dollars(input_tokens: int, output_tokens: int) -> float:
-    return (
-        input_tokens / 1_000_000 * PRICE_IN_PER_MTOK
-        + output_tokens / 1_000_000 * PRICE_OUT_PER_MTOK
-    )
+@app.post("/api/check")
+def check(req: CheckRequest):
+    chunks = split_receipts(req.text)
+    if not chunks:
+        raise HTTPException(status_code=422, detail="No receipts found.")
+    if len(chunks) > MAX_RECEIPTS:
+        raise HTTPException(status_code=422, detail=f"At most {MAX_RECEIPTS} receipts per run.")
 
+    wall_start = time.perf_counter()
+    rows = []
+    for index, chunk in enumerate(chunks, start=1):
+        row = {"index": index, "ok": False, "fields": None, "flags": [], "error": None,
+               "input_tokens": 0, "output_tokens": 0, "cost_dollars": 0.0, "seconds": 0.0}
+        try:
+            result = extract_receipt(client, chunk)
+            row.update(ok=True, **result)
+        except anthropic.APIError as e:
+            print(f"Model call failed for receipt {index}: {e}")
+            row["error"] = "Model call failed."
+        except ValueError as e:
+            row["error"] = str(e)
+        rows.append(row)
 
-@app.post("/api/run")
-def run(req: RunRequest):
-    start = time.perf_counter()
-    try:
-        response = client.messages.create(
-            model=MODEL,
-            max_tokens=MAX_OUTPUT_TOKENS,
-            messages=[{"role": "user", "content": req.text}],
-        )
-    except anthropic.APIError as e:
-        raise HTTPException(status_code=502, detail=f"Model call failed: {e}")
-    seconds = time.perf_counter() - start
+    # Checks run only on receipts that were read, but every receipt keeps its row.
+    read_rows = [r for r in rows if r["ok"]]
+    period_start, period_end = DEFAULT_PERIOD
+    all_flags = run_checks([r["fields"] for r in read_rows], period_start, period_end)
+    for r, flags in zip(read_rows, all_flags):
+        r["flags"] = flags
 
-    reply = "".join(b.text for b in response.content if b.type == "text")
-    input_tokens = response.usage.input_tokens
-    output_tokens = response.usage.output_tokens
-
-    return {
-        "reply": reply,
+    summary = {
+        "receipts_in": len(chunks),
+        "rows_out": len(rows),
+        "read_ok": len(read_rows),
+        "failed": len(rows) - len(read_rows),
+        "flagged": sum(1 for r in read_rows if r["flags"]),
+        "input_tokens": sum(r["input_tokens"] for r in rows),
+        "output_tokens": sum(r["output_tokens"] for r in rows),
+        "cost_dollars": sum(r["cost_dollars"] for r in rows),
+        "wall_seconds": round(time.perf_counter() - wall_start, 3),
         "model": MODEL,
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-        "cost_dollars": cost_in_dollars(input_tokens, output_tokens),
-        "seconds": round(seconds, 3),
+        "period": {"start": period_start.isoformat(), "end": period_end.isoformat()},
     }
+    return {"summary": summary, "rows": rows}
 
 
 # Keep this last so the API route above is matched first.
