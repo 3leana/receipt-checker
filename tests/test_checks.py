@@ -90,3 +90,9 @@ def test_duplicate_needs_same_vendor_date_and_total():
 
     different_total = run_checks([valid(), valid(subtotal="17.50", tax="2.28", total="19.78")], *PERIOD)
     assert different_total == [[], []]
+
+
+def test_no_period_skips_the_date_range_check():
+    record = {"vendor": "Maple Row Bistro", "date": "2019-05-01", "subtotal": "16.50", "tax": "2.15", "total": "18.65"}
+    assert run_checks([record], None, None) == [[]]
+    assert run_checks([record], date(2026, 1, 1), date(2026, 3, 31)) == [["date_out_of_period"]]

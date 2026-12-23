@@ -64,6 +64,7 @@ def parse_date(value):
 
 
 def run_checks(records, period_start, period_end):
+    # period_start and period_end may both be None, which skips the date-range check.
     """Return one list of flags per record, in the same order as the input.
 
     Duplicates are detected across the whole batch: the later receipt is flagged.
@@ -98,7 +99,7 @@ def run_checks(records, period_start, period_end):
             if not plausible:
                 flags.append("implausible_tax_rate")
 
-        if when is not None and not (period_start <= when <= period_end):
+        if period_start is not None and when is not None and not (period_start <= when <= period_end):
             flags.append("date_out_of_period")
 
         if vendor and when is not None and total is not None:

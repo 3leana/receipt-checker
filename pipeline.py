@@ -11,13 +11,16 @@ from extract import MODEL, extract_receipt, prompt_version
 
 
 def process_receipts(client, chunks, period):
-    """Read each receipt with the model, then run the rule-based checks on the whole batch."""
-    period_start, period_end = period
+    """Read each receipt with the model, then run the rule-based checks on the whole batch.
+
+    Each item is pasted text (a string) or a photo (a dict, see extract.user_content).
+    """
+    period_start, period_end = period if period else (None, None)
     wall_start = time.perf_counter()
 
     rows = []
     for index, chunk in enumerate(chunks, start=1):
-        row = {"index": index, "ok": False, "fields": None, "flags": [], "error": None,
+        row = {"index": index, "source": "text" if isinstance(chunk, str) else "photo", "ok": False, "fields": None, "flags": [], "error": None,
                "input_tokens": 0, "output_tokens": 0, "cost_dollars": 0.0, "seconds": 0.0}
         try:
             result = extract_receipt(client, chunk)
@@ -36,8 +39,10 @@ def process_receipts(client, chunks, period):
         r["flags"] = flags
 
     # A plain keyword check on the raw text. It does not depend on what the AI read.
+    # It only applies to pasted text: code cannot read the words inside a photo.
     for r, chunk in zip(rows, chunks):
-        r["flags"] = r["flags"] + text_flags(chunk)
+        if isinstance(chunk, str):
+            r["flags"] = r["flags"] + text_flags(chunk)
 
     summary = {
         "receipts_in": len(chunks),
@@ -51,6 +56,6 @@ def process_receipts(client, chunks, period):
         "wall_seconds": round(time.perf_counter() - wall_start, 3),
         "model": MODEL,
         "prompt_version": prompt_version(),
-        "period": {"start": period_start.isoformat(), "end": period_end.isoformat()},
+        "period": {"start": period_start.isoformat(), "end": period_end.isoformat()} if period_start else None,
     }
     return {"summary": summary, "rows": rows}

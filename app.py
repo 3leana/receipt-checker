@@ -1,6 +1,7 @@
 import os
 import threading
 import time
+from datetime import date
 
 import anthropic
 from dotenv import load_dotenv
@@ -8,10 +9,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from checks import DEFAULT_PERIOD
 from extract import split_receipts
+from images import MAX_IMAGES, decode_image
 from pipeline import process_receipts
-from suite import load_cases, run_suite
+from suite import load_cases, load_photo_cases, run_suite
 
 load_dotenv()
 
@@ -30,22 +31,54 @@ client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", "missin
 app = FastAPI()
 
 
+def resolve_period(start, end):
+    """Use the reporting period the page sent. With no dates there is no period check at all."""
+    if start is None and end is None:
+        return None
+    if start is None or end is None:
+        raise HTTPException(status_code=422, detail="Give both a start and an end date for the period.")
+    if start > end:
+        raise HTTPException(status_code=422, detail="The period start must be on or before its end.")
+    return (start, end)
+
+
 class CheckRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=MAX_INPUT_CHARS)
+    period_start: date | None = None
+    period_end: date | None = None
 
 
 @app.post("/api/check")
 def check(req: CheckRequest):
+    period = resolve_period(req.period_start, req.period_end)
     chunks = split_receipts(req.text)
     if not chunks:
         raise HTTPException(status_code=422, detail="No receipts found.")
     if len(chunks) > MAX_RECEIPTS:
         raise HTTPException(status_code=422, detail=f"At most {MAX_RECEIPTS} receipts per run.")
-    return process_receipts(client, chunks, DEFAULT_PERIOD)
+    return process_receipts(client, chunks, period)
 
 
-@app.post("/api/suite")
-def suite():
+class PhotoRequest(BaseModel):
+    # Each item is one photo as base64 text. Sizes are checked again in decode_image.
+    images: list[str] = Field(..., min_length=1, max_length=MAX_IMAGES)
+    period_start: date | None = None
+    period_end: date | None = None
+
+
+@app.post("/api/check-photos")
+def check_photos(req: PhotoRequest):
+    period = resolve_period(req.period_start, req.period_end)
+    try:
+        items = [decode_image(text) for text in req.images]
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    # The photos are read from the request, sent to the model, and dropped. Nothing is saved.
+    return process_receipts(client, items, period)
+
+
+def run_guarded(make_result):
+    """Run a suite one at a time, at most once per cooldown. Shared by the text and photo suites."""
     global _last_suite_finished
 
     wait = SUITE_COOLDOWN_SECONDS - (time.monotonic() - _last_suite_finished)
@@ -54,10 +87,24 @@ def suite():
     if not _suite_lock.acquire(blocking=False):
         raise HTTPException(status_code=429, detail="A suite run is already in progress.")
     try:
-        return run_suite(client, load_cases())
+        return make_result()
     finally:
         _last_suite_finished = time.monotonic()
         _suite_lock.release()
+
+
+@app.post("/api/suite")
+def suite():
+    return run_guarded(lambda: run_suite(client, load_cases()))
+
+
+@app.post("/api/suite-photos")
+def suite_photos():
+    try:
+        data = load_photo_cases()
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Photo cases not found. Run: python data/generate_images.py")
+    return run_guarded(lambda: run_suite(client, data, photos=True))
 
 
 # Keep this last so the API routes above are matched first.

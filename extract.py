@@ -1,4 +1,5 @@
 """The AI step: read one receipt and record exactly what is printed on it."""
+import base64
 import os
 import re
 import time
@@ -69,8 +70,25 @@ def split_receipts(text):
     return [c.strip() for c in chunks if c.strip()]
 
 
-def extract_receipt(client, text):
-    """Ask the model for the fields on one receipt. Raises ValueError if it returns nothing usable."""
+def user_content(item):
+    """Build the message for one receipt. A string is pasted text; a dict is a photo.
+
+    A photo item looks like {"image": raw bytes, "media_type": "image/jpeg"}.
+    """
+    if isinstance(item, str):
+        return item
+    data = base64.standard_b64encode(item["image"]).decode("ascii")
+    return [
+        {"type": "image", "source": {"type": "base64", "media_type": item["media_type"], "data": data}},
+        {"type": "text", "text": "Read this receipt photo."},
+    ]
+
+
+def extract_receipt(client, item):
+    """Ask the model for the fields on one receipt (text or photo).
+
+    Raises ValueError if it returns nothing usable.
+    """
     version = prompt_version()
     if version not in PROMPTS:
         raise ValueError(f"Unknown PROMPT_VERSION {version!r}. Use one of: {', '.join(PROMPTS)}.")
@@ -81,7 +99,7 @@ def extract_receipt(client, text):
         system=PROMPTS[version],
         tools=[RECORD_TOOL],
         tool_choice={"type": "tool", "name": "record_receipt"},
-        messages=[{"role": "user", "content": text}],
+        messages=[{"role": "user", "content": user_content(item)}],
     )
     seconds = time.perf_counter() - start
 
