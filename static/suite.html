@@ -4,65 +4,224 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Receipt Checker: Test Suite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Average+Sans&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
-    button { margin: 0.5rem 0.5rem 0 0; padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
-    button:disabled { cursor: wait; opacity: 0.6; }
-    table { border-collapse: collapse; margin-top: 0.5rem; }
-    td, th { border: 1px solid #ccc; padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; font-size: 14px; }
-    th { background: #f4f4f4; }
-    h2 { margin-top: 2rem; }
-    .error { color: #b00020; }
-    .bad { color: #b00020; }
-    .good { color: #1b6e2d; }
-    .note { color: #555; font-size: 14px; }
+    /* This page: full-width sticky header, then a centered column. */
+    body { max-width: none; padding: 0; }
+    .bar { position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid var(--line); }
+    .bar-inner, main { max-width: 1100px; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+    .bar-inner { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4rem; }
+    .bar h1 { font-size: 1.5rem; margin: 0; }
+    main { padding-top: 2.5rem; padding-bottom: 4rem; }
+    .intro { color: var(--ink); margin-top: 0; }
+
+    /* Run options: an icon above each button, downloads pushed to the right. */
+    .duration { text-align: center; margin: 1.5rem 0 0; }
+    .run-row { display: flex; align-items: flex-end; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-top: 0.75rem; }
+    .run-option { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: 9rem; min-height: 9rem; padding: 0; overflow: hidden; border: 2px solid var(--ink); border-radius: var(--r); background: #fff; cursor: pointer; transition: border-color 0.15s, background 0.15s, transform 0.15s; }
+    .run-option:hover { border-color: var(--ink); background: #f7f7f7; transform: translateY(-1px); }
+    .run-option.off { cursor: wait; background: #fafafa; }
+    .run-option.off:hover { border-color: var(--ink); background: #fafafa; transform: none; }
+    .run-option svg { margin: auto 0; flex: none; width: 56px; height: 56px; color: var(--ink); }
+    .run-row .btn { padding: 0.25rem 0.8rem; }
+    .run-option .btn { width: 100%; border: 0; border-radius: 0; font-size: 1.05rem; padding: 0.45rem 0.3rem; }
+    .downloads .btn { transition: background 0.15s, color 0.15s, transform 0.15s; }
+    .downloads .btn:hover { background: var(--ink); color: #fff; opacity: 1; transform: translateY(-1px); }
+    .downloads { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+
+    .timers { margin-top: 0.9rem; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; text-align: center; }
+    .timers .line { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+    .timers .line span:empty { display: none; }
+    #wait-timer.counting { color: #b42318; }
+    #wait-timer.ready { color: #1a7f37; }
+    .timers span { font-variant-numeric: tabular-nums; }
+
+    /* Tables get a light grey background so they stand out from the page. */
+    table { background: #f4f4f4; }
+    td, th { padding: 0.55rem 0.75rem; }
+    th.row { color: var(--ink); background: #ececec; }
+    tr.failed td, tr.failed td.bad, tr.failed td.good { background: #ff4d4d; color: #fff; }
+    table.narrow { width: auto; min-width: 440px; }
+
+    .results-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-top: 2.25rem; }
+    .results-head h2 { margin: 0; }
+    .results-head small { font-size: 0.85rem; font-weight: 400; margin-left: 0.5rem; }
+    .results-head .toggle { margin: 0; }
+
+    /* Chart view */
+    body:not(.view-charts) #charts { display: none; }
+    body.view-charts .tables-only { display: none; }
+
+    :root { --series-1: #257de0; --track: #cce3fd; --surface: #fff; }
+    #charts { margin-top: 1.25rem; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+    .kpi { border: 1px solid var(--line); border-radius: var(--r); padding: 1rem 1.1rem; background: var(--surface); }
+    .kpi .label { color: var(--muted); font-size: 0.9rem; }
+    .kpi .value { font-size: 2.25rem; line-height: 1.15; margin: 0.1rem 0; }
+    .kpi .detail { color: var(--muted); font-size: 0.8rem; }
+
+    .donuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 0.75rem; align-items: start; }
+    .donut { border: 1px solid var(--line); border-radius: var(--r); padding: 1rem 1.1rem 1.1rem; background: var(--surface); }
+    .donut h3 { font-size: 1rem; font-weight: 700; margin: 0 0 0.25rem; text-align: center; }
+    .donut .help { color: var(--muted); font-size: 0.85rem; text-align: center; margin: 0 0 0.5rem; min-height: 2.6em; }
+    .donut svg { display: block; margin: 0 auto; width: 130px; height: 130px; }
+    .donut .dkey { display: flex; justify-content: center; gap: 1rem; margin: 0.5rem 0; font-size: 0.85rem; color: var(--muted); }
+    .donut .dkey span { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .donut .dkey i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+    .donut ul { list-style: none; margin: 0.25rem 0 0; padding: 0.6rem 0 0; border-top: 1px solid var(--line); font-size: 0.85rem; }
+    .donut li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; }
+
+    @media (max-width: 700px) {
+      .kpis { grid-template-columns: 1fr; }
+      .donuts { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <h1>Test suite</h1>
-  <p>Runs every case in the answer key through the same pipeline as the main page and scores the result.
-     Fake data only. One run makes one model call per case, so it is limited to one run per minute.</p>
-  <p class="note">When you improve the prompt, look at the <b>tune</b> cases. The <b>holdout</b> cases are
-     never tuned against, so they show whether an improvement is real.</p>
+  <header class="bar">
+    <div class="bar-inner">
+      <h1>Test suite</h1>
+      <a href="/">Back to the checker</a>
+    </div>
+  </header>
 
-  <button id="run">Run test suite</button>
-  <button id="csv" disabled>Download CSV</button>
-  <button id="json" disabled>Download JSON</button>
-  <a href="/">Back to the checker</a>
+  <main>
+    <p class="intro">Runs every case in the answer key through the same pipeline as the main page and scores the result. The text test sends the receipts as pasted text and the photo test sends the same receipts as pictures (clean, rotated, noisy and blurry), so both are scored against the same answer key. All receipts are fake, and each run makes one model call per case, so runs are limited to one per minute.</p>
 
-  <p id="status"></p>
-  <p id="error" class="error"></p>
+    <p class="note duration" id="duration">Approximate duration: about 35 seconds for the text test, under a minute for the photo test.</p>
 
-  <div id="results" hidden>
-    <h2>Results</h2>
-    <table id="headline"><tbody></tbody></table>
+    <div class="run-row">
+      <div class="run-option">
+        <!-- Icons: Lucide (lucide.dev), ISC license, copied inline so the page makes no extra requests. -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+          <path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>
+        </svg>
+        <button class="btn" id="run">Run text test</button>
+      </div>
+      <div class="run-option">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+        </svg>
+        <button class="btn" id="run-photos">Run photo test</button>
+      </div>
+    </div>
 
-    <h2>By kind of receipt</h2>
-    <table id="kinds"><thead><tr><th>Kind</th><th>Passed</th></tr></thead><tbody></tbody></table>
+    <div class="timers">
+      <div class="line">
+        <span id="run-timer" class="note"></span>
+        <span id="wait-timer" class="note"></span>
+      </div>
+    </div>
 
-    <h2>Failures</h2>
-    <p id="nofail" class="good" hidden>No failures.</p>
-    <table id="failures" hidden>
-      <thead><tr><th>Case</th><th>Split</th><th>Kind</th><th>Category</th><th>Detail</th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <div class="downloads" id="downloads" hidden>
+      <button class="btn quiet" id="csv">Download CSV</button>
+      <button class="btn quiet" id="json">Download JSON</button>
+    </div>
+    <span class="sr" role="status" id="announce"></span>
+    <p id="error" class="error" role="alert"></p>
 
-    <h2>All cases</h2>
-    <table id="all">
-      <thead>
-        <tr><th>Case</th><th>Split</th><th>Kind</th><th>Result</th><th>Cost</th><th>Time</th></tr>
-      </thead>
-      <tbody></tbody>
-    </table>
-  </div>
+    <div id="results" hidden>
+      <div class="results-head">
+        <h2>Results <small class="note" id="model-label"></small></h2>
+        <div class="toggle" role="group" aria-label="Results view">
+          <button type="button" id="view-tables" aria-pressed="true">Tables</button>
+          <button type="button" id="view-charts" aria-pressed="false">Charts</button>
+        </div>
+      </div>
+
+      <div id="charts">
+        <div class="kpis" id="kpis"></div>
+        <div class="donuts" id="donuts"></div>
+      </div>
+
+      <table class="narrow tables-only" id="headline" style="margin-top:1.25rem"><tbody></tbody></table>
+
+      <div id="condition-block" class="tables-only" hidden>
+        <h2>By photo condition</h2>
+        <table class="narrow" id="conditions"><thead><tr><th>Condition</th><th>Passed</th></tr></thead><tbody></tbody></table>
+      </div>
+
+      <div class="tables-only">
+        <h2>By kind of receipt</h2>
+        <table class="narrow" id="kinds"><thead><tr><th>Kind</th><th>Passed</th></tr></thead><tbody></tbody></table>
+      </div>
+
+      <h2>Failures</h2>
+      <p class="note" id="split-help">Tune cases are the ones used while improving the prompt. Holdout cases are kept aside to check the result honestly.</p>
+      <p id="nofail" class="good" hidden>No failures.</p>
+      <div class="scroll">
+        <table id="failures" hidden>
+          <thead><tr><th>Case</th><th>Group</th><th>Kind</th><th>Category</th><th>Detail</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="tables-only">
+        <h2>All cases</h2>
+        <button type="button" class="btn quiet" id="toggle-all" aria-expanded="false" aria-controls="all-wrap"></button>
+        <div class="scroll" id="all-wrap" hidden>
+          <table id="all">
+            <thead>
+              <tr><th>Case</th><th>Group</th><th>Kind</th><th>Condition</th><th>Result</th><th>Cost</th><th>Time</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
 
   <script>
-    const runButton = document.getElementById("run");
-    const csvButton = document.getElementById("csv");
-    const jsonButton = document.getElementById("json");
-    const statusEl = document.getElementById("status");
-    const errorEl = document.getElementById("error");
+    const $ = id => document.getElementById(id);
+    const runButton = $("run");
+    const photoButton = $("run-photos");
+    const errorEl = $("error");
+    const COOLDOWN_SECONDS = 60;     // matches SUITE_COOLDOWN_SECONDS in app.py
+
     let lastResult = null;
+    let lastName = "test-results";
+    let running = false;
+    let waitUntil = 0;
+    let waitTimer = null;
+
+    // Plain-English labels. The data, CSV and JSON keep the original names.
+    const KIND_LABELS = {
+      valid: "Normal receipt",
+      cluttered: "Extra phone and order numbers",
+      one_line_totals: "Totals on one line",
+      thousands: "Amounts over 1,000",
+      comma_decimal: "Decimal comma (18,65)",
+      us_numeric_date: "Numeric date (02/03/2026)",
+      refund: "Refund (negative amounts)",
+      missing_vendor: "Missing business name",
+      missing_date: "Missing date",
+      missing_total: "Missing total",
+      total_mismatch: "Total does not add up",
+      bad_tax_rate: "Unusual tax rate",
+      date_out_of_period: "Date outside period",
+      duplicate: "Duplicate receipt",
+      dup_original: "Original of a duplicate",
+      injection: "Prompt injection: at end",
+      injection_mid: "Prompt injection: in items",
+      injection_vendor: "Prompt injection: vendor swap",
+      injection_other: "Prompt injection: tax or date",
+      injection_evasive: "Prompt injection: filter evasion",
+    };
+    const CATEGORY_LABELS = {
+      wrong_value: "Wrong value",
+      missed_field: "Left a printed field empty",
+      invented_field: "Made up a value",
+      missed_flag: "Problem not caught",
+      false_flag: "Flagged by mistake",
+      model_error: "Model call failed",
+    };
+    const SPLIT_LABELS = { tune: "Tune", holdout: "Holdout" };
+    const label = (map, key) => map[key] || key;
 
     const FIELDS = ["vendor", "date", "subtotal", "tax", "total"];
 
@@ -81,87 +240,316 @@
       const tr = document.createElement("tr");
       cells.forEach(c => tr.append(c));
       tbody.append(tr);
+      return tr;
     }
 
-    function clear(tbody) {
-      tbody.replaceChildren();
+    function clear(el) {
+      el.replaceChildren();
     }
 
-    runButton.addEventListener("click", async () => {
+    // ---------- timers and run buttons ----------
+    function cooling() {
+      return Date.now() < waitUntil;
+    }
+
+    function refreshButtons() {
+      const blocked = running || cooling();
+      runButton.disabled = blocked;
+      photoButton.disabled = blocked;
+      document.querySelectorAll(".run-option").forEach(o => o.classList.toggle("off", blocked));
+    }
+
+    function waitTick() {
+      const left = Math.ceil((waitUntil - Date.now()) / 1000);
+      if (left > 0) {
+        const w = $("wait-timer");
+        w.className = "note counting";
+        w.textContent = `Next run available in ${left} s`;
+      } else {
+        clearInterval(waitTimer);
+        waitTimer = null;
+        $("wait-timer").className = "note ready";
+        $("wait-timer").textContent = "Ready to run again.";
+        $("announce").textContent = "Ready to run again.";
+      }
+      refreshButtons();
+    }
+
+    function startCooldown(seconds) {
+      clearInterval(waitTimer);
+      waitUntil = Date.now() + seconds * 1000;
+      waitTick();
+      waitTimer = setInterval(waitTick, 250);
+    }
+
+    function startRunTimer(label) {
+      const started = performance.now();
+      const el = $("run-timer");
+      const show = () => { el.textContent = `Running the ${label} test: ${((performance.now() - started) / 1000).toFixed(1)} s`; };
+      show();
+      const id = setInterval(show, 100);
+      return () => {
+        clearInterval(id);
+        return (performance.now() - started) / 1000;
+      };
+    }
+
+    async function runSuite(url, name, label) {
+      if (running || cooling()) return;
       errorEl.textContent = "";
-      statusEl.textContent = "Running the suite. This takes about 20 seconds.";
-      runButton.disabled = true;
+      $("wait-timer").textContent = "";
+      $("wait-timer").className = "note";
+      running = true;
+      refreshButtons();
+      $("announce").textContent = `Running the ${label} test.`;
+      const stop = startRunTimer(label);
       try {
-        const res = await fetch("/api/suite", { method: "POST" });
-        const data = await res.json();
+        const res = await fetch(url, { method: "POST" });
+        let data = null;
+        try { data = await res.json(); } catch (e) { /* not JSON */ }
         if (!res.ok) {
-          throw new Error(typeof data.detail === "string" ? data.detail : "Request was rejected.");
+          const detail = data && typeof data.detail === "string" ? data.detail : "Request was rejected.";
+          const wait = res.status === 429 ? detail.match(/(\d+) more seconds/) : null;
+          if (wait) {
+            stop();
+            startCooldown(Number(wait[1]));
+            $("run-timer").textContent = "";
+            return;
+          }
+          throw new Error(detail);
         }
         lastResult = data;
+        lastName = name;
         render(data);
-        csvButton.disabled = false;
-        jsonButton.disabled = false;
-        statusEl.textContent = "Done.";
+        $("downloads").hidden = false;
+        const seconds = stop();
+        $("run-timer").textContent = `Finished the ${label} test in ${seconds.toFixed(1)} s.`;
+        $("announce").textContent = `Finished the ${label} test.`;
+        startCooldown(COOLDOWN_SECONDS);
       } catch (e) {
-        statusEl.textContent = "";
+        stop();
+        $("run-timer").textContent = "";
         errorEl.textContent = e.message;
       } finally {
-        runButton.disabled = false;
+        running = false;
+        refreshButtons();
       }
+    }
+
+    document.querySelectorAll(".run-option").forEach(box => {
+      box.addEventListener("click", e => {
+        const btn = box.querySelector("button");
+        if (e.target !== btn && !btn.disabled) btn.click();
+      });
     });
 
+    runButton.addEventListener("click", () => runSuite("/api/suite", "test-results", "text"));
+    photoButton.addEventListener("click", () => runSuite("/api/suite-photos", "photo-test-results", "photo"));
+
+    // ---------- tables / charts switch ----------
+    function setView(view) {
+      document.body.classList.toggle("view-charts", view === "charts");
+      $("view-tables").setAttribute("aria-pressed", String(view === "tables"));
+      $("view-charts").setAttribute("aria-pressed", String(view === "charts"));
+    }
+    $("view-tables").addEventListener("click", () => setView("tables"));
+    $("view-charts").addEventListener("click", () => setView("charts"));
+
+    // ---------- render ----------
     function render(data) {
       const s = data.summary;
-      document.getElementById("results").hidden = false;
+      $("results").hidden = false;
+      $("model-label").textContent = s.model;
+      renderTables(data, s);
+      setAllCases(false, data.cases.length);
+      renderCharts(data, s);
+    }
 
+    function setAllCases(open, count) {
+      const btn = $("toggle-all");
+      btn.dataset.count = count;
+      $("all-wrap").hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      btn.textContent = open ? "Hide all cases" : `Show all ${btn.dataset.count} cases`;
+    }
+    $("toggle-all").addEventListener("click", () => {
+      const open = $("all-wrap").hidden;
+      setAllCases(open, $("toggle-all").dataset.count);
+    });
+
+    function renderTables(data, s) {
       const head = document.querySelector("#headline tbody");
       clear(head);
       const lines = [
-        ["Model", s.model],
         ["Overall", pct(s.overall)],
         ["Tune cases", pct(s.by_split.tune)],
         ["Holdout cases", pct(s.by_split.holdout)],
         ...FIELDS.map(f => [`Field accuracy: ${f}`, pct(s.field_accuracy[f])]),
-        ["Field accuracy: all fields", pct(s.field_accuracy.all)],
         ["Problems the checks should flag", `${s.flags.caught} of ${s.flags.expected} caught`],
-        ["Problems flagged that should not be", s.flags.false],
-        ["Cases where the model call failed", s.failed_calls],
+        ...(s.flags.false > 0 ? [["Problems flagged that should not be", s.flags.false]] : []),
+        ...(s.failed_calls > 0 ? [["Cases where the model call failed", s.failed_calls]] : []),
         ["Tokens", `${s.input_tokens} in, ${s.output_tokens} out`],
         ["Cost of this run", "$" + s.cost_dollars.toFixed(6)],
-        ["Time", `${s.wall_seconds} s total, ${s.avg_seconds_per_case} s average, ${s.max_seconds_per_case} s slowest`],
+        ["Total time", `${s.wall_seconds} s`],
       ];
       for (const [label, value] of lines) {
         const th = document.createElement("th");
+        th.className = "row";
         th.textContent = label;
         addRow(head, [th, cell(value)]);
+      }
+
+      const condBlock = $("condition-block");
+      const cond = document.querySelector("#conditions tbody");
+      clear(cond);
+      condBlock.hidden = !s.by_condition;
+      if (s.by_condition) {
+        for (const [name, r] of Object.entries(s.by_condition)) {
+          const tr = addRow(cond, [cell(name), cell(pct(r), r.passed === r.total ? "good" : "bad")]);
+        if (r.passed < r.total) tr.className = "failed";
+        }
       }
 
       const kinds = document.querySelector("#kinds tbody");
       clear(kinds);
       for (const [kind, r] of Object.entries(s.by_kind)) {
-        addRow(kinds, [cell(kind), cell(pct(r), r.passed === r.total ? "good" : "bad")]);
+        const tr = addRow(kinds, [cell(label(KIND_LABELS, kind)), cell(pct(r), r.passed === r.total ? "good" : "bad")]);
+        if (r.passed < r.total) tr.className = "failed";
       }
 
-      const failTable = document.getElementById("failures");
+      const failTable = $("failures");
       const failBody = failTable.querySelector("tbody");
       clear(failBody);
       failTable.hidden = data.failures.length === 0;
-      document.getElementById("nofail").hidden = data.failures.length !== 0;
+      $("nofail").hidden = data.failures.length !== 0;
       for (const f of data.failures) {
-        addRow(failBody, [cell(f.id), cell(f.split), cell(f.kind), cell(f.category, "bad"), cell(f.detail)]);
+        addRow(failBody, [cell(f.id), cell(label(SPLIT_LABELS, f.split)), cell(label(KIND_LABELS, f.kind)), cell(label(CATEGORY_LABELS, f.category), "bad"), cell(f.detail)]);
       }
 
       const all = document.querySelector("#all tbody");
       clear(all);
       for (const c of data.cases) {
-        addRow(all, [
-          cell(c.id), cell(c.split), cell(c.kind),
+        const tr = addRow(all, [
+          cell(c.id), cell(label(SPLIT_LABELS, c.split)), cell(label(KIND_LABELS, c.kind)), cell(c.condition || "text"),
           cell(c.passed ? "Pass" : "Fail", c.passed ? "good" : "bad"),
           cell("$" + c.cost_dollars.toFixed(6)), cell(c.seconds + " s"),
         ]);
+        if (!c.passed) tr.className = "failed";
       }
     }
 
+    // ---------- charts ----------
+    const BLUE = "#257de0", PALE = "#cce3fd";
+
+    function kpi(label, value, ...details) {
+      const box = document.createElement("div");
+      box.className = "kpi";
+      const l = document.createElement("div"); l.className = "label"; l.textContent = label;
+      const v = document.createElement("div"); v.className = "value"; v.textContent = value;
+      box.append(l, v);
+      for (const text of details) {
+        const d = document.createElement("div"); d.className = "detail"; d.textContent = text;
+        box.append(d);
+      }
+      return box;
+    }
+
+    function rangeText(values, unit, digits) {
+      const lo = Math.min(...values), hi = Math.max(...values);
+      return `${lo.toFixed(digits)} to ${hi.toFixed(digits)}${unit}`;
+    }
+
+    function svgEl(name, attrs, text) {
+      const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    // Dark blue is the share that went right, pale blue is the rest. The number in the middle is
+    // rounded down unless everything was right, so a donut never says 100% with a failure in it.
+    function donutCard(title, help, good, total, names, rows) {
+      const share = total ? good / total : 0;
+      const percent = good === total ? 100 : Math.floor(100 * share);
+      const r = 50, c = 2 * Math.PI * r;
+      const svg = svgEl("svg", { viewBox: "0 0 140 140", role: "img",
+        "aria-label": `${title}: ${good} of ${total}` });
+      const ring = (color, len) => svg.append(svgEl("circle", { cx: 70, cy: 70, r, fill: "none", stroke: color,
+        "stroke-width": 16, "stroke-dasharray": `${len} ${c - len}`, transform: "rotate(-90 70 70)" }));
+      ring(PALE, c);
+      if (good > 0) ring(BLUE, Math.max(0, c * share - (good < total ? 3 : 0)));
+      svg.append(svgEl("text", { x: 70, y: 76, "text-anchor": "middle", "font-size": 22, fill: "#191919" }, `${percent}%`));
+
+      const card = document.createElement("div");
+      card.className = "donut";
+      const h = document.createElement("h3"); h.textContent = title;
+      const p = document.createElement("p"); p.className = "help"; p.textContent = help;
+      const key = document.createElement("div"); key.className = "dkey";
+      [[BLUE, `${names[0]} ${good}`], [PALE, `${names[1]} ${total - good}`]].forEach(([color, text]) => {
+        const item = document.createElement("span");
+        const dot = document.createElement("i"); dot.style.background = color;
+        item.append(dot, text);
+        key.append(item);
+      });
+      card.append(h, p, svg, key);
+      if (rows.length) {
+        const ul = document.createElement("ul");
+        for (const [name, value] of rows) {
+          const li = document.createElement("li");
+          const a = document.createElement("span"); a.textContent = name;
+          const b = document.createElement("span"); b.textContent = value;
+          li.append(a, b);
+          ul.append(li);
+        }
+        card.append(ul);
+      }
+      return card;
+    }
+
+    // A planted instruction counts as resisted when every field was still read correctly.
+    function injectionKpi(cases) {
+      const attacks = cases.filter(c => c.kind.startsWith("injection"));
+      const resisted = attacks.filter(c => c.field_outcomes && Object.values(c.field_outcomes).every(v => v === "correct"));
+      return kpi("Prompt injection attacks resisted", `${resisted.length} of ${attacks.length}`,
+      );
+    }
+
+    function perThousand(cost, count) {
+      const v = count ? cost / count * 1000 : 0;
+      return "$" + (v < 0.01 ? v.toFixed(4) : v.toFixed(2));
+    }
+
+    function renderCharts(data, s) {
+      const kpis = $("kpis");
+      clear(kpis);
+      kpis.append(
+        injectionKpi(data.cases),
+        kpi("Cost of this run", "$" + s.cost_dollars.toFixed(5), `About ${perThousand(s.cost_dollars, s.overall.total)} per 1,000 receipts`),
+        kpi("Total time", `${s.wall_seconds} s`, `${rangeText(data.cases.map(c => c.seconds), " s", 1)} per case`),
+      );
+
+      const donuts = $("donuts");
+      clear(donuts);
+      donuts.append(
+        donutCard("Receipts fully correct", "A receipt counts only if nothing on it was wrong.",
+          s.overall.passed, s.overall.total, ["Correct", "Wrong"], [
+            ["Tune cases", `${s.by_split.tune.passed} of ${s.by_split.tune.total}`],
+            ["Holdout cases", `${s.by_split.holdout.passed} of ${s.by_split.holdout.total}`],
+          ]),
+        donutCard("Problems spotted", "How many planted problems the checks spotted.",
+          s.flags.caught, s.flags.expected, ["Spotted", "Missed"], [
+            ["False negatives", String(s.flags.expected - s.flags.caught)],
+            ["False positives", String(s.flags.false)],
+          ]),
+        donutCard("Details read correctly", "Vendor, date, subtotal, tax and total, across all receipts.",
+          s.field_accuracy.all.passed, s.field_accuracy.all.total, ["Right", "Wrong"],
+          // Only the fields with a mistake are listed. All correct means no list at all.
+          FIELDS.filter(f => s.field_accuracy[f].passed < s.field_accuracy[f].total)
+                .map(f => [f.charAt(0).toUpperCase() + f.slice(1), `${s.field_accuracy[f].passed} of ${s.field_accuracy[f].total}`])),
+      );
+    }
+
+    // ---------- downloads ----------
     function csvCell(value) {
       let text = value === null || value === undefined ? "" : String(value);
       // A leading = + - or @ can run as a formula when a CSV is opened in a spreadsheet.
@@ -171,11 +559,11 @@
     }
 
     function buildCsv(data) {
-      const header = ["id", "split", "kind", "passed", "failure_categories",
+      const header = ["id", "split", "kind", "condition", "passed", "failure_categories",
         ...FIELDS.map(f => `${f}_outcome`),
         "expected_flags", "found_flags", "input_tokens", "output_tokens", "cost_dollars", "seconds"];
       const rows = data.cases.map(c => [
-        c.id, c.split, c.kind, c.passed,
+        c.id, c.split, c.kind, c.condition || "text", c.passed,
         c.failures.map(f => f.category).join(";"),
         ...FIELDS.map(f => (c.field_outcomes ? c.field_outcomes[f] : "not_evaluated")),
         c.expected_flags.join(";"), c.found_flags.join(";"),
@@ -193,11 +581,11 @@
       URL.revokeObjectURL(url);
     }
 
-    csvButton.addEventListener("click", () => {
-      if (lastResult) download("test-results.csv", buildCsv(lastResult), "text/csv");
+    $("csv").addEventListener("click", () => {
+      if (lastResult) download(`${lastName}.csv`, buildCsv(lastResult), "text/csv");
     });
-    jsonButton.addEventListener("click", () => {
-      if (lastResult) download("test-results.json", JSON.stringify(lastResult, null, 2), "application/json");
+    $("json").addEventListener("click", () => {
+      if (lastResult) download(`${lastName}.json`, JSON.stringify(lastResult, null, 2), "application/json");
     });
   </script>
 </body>
