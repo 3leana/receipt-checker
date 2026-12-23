@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt Checker: Test Suite</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+    button { margin: 0.5rem 0.5rem 0 0; padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: 0.6; }
+    table { border-collapse: collapse; margin-top: 0.5rem; }
+    td, th { border: 1px solid #ccc; padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; font-size: 14px; }
+    th { background: #f4f4f4; }
+    h2 { margin-top: 2rem; }
+    .error { color: #b00020; }
+    .bad { color: #b00020; }
+    .good { color: #1b6e2d; }
+    .note { color: #555; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Test suite</h1>
+  <p>Runs every case in the answer key through the same pipeline as the main page and scores the result.
+     Fake data only. One run makes one model call per case, so it is limited to one run per minute.</p>
+  <p class="note">When you improve the prompt, look at the <b>tune</b> cases. The <b>holdout</b> cases are
+     never tuned against, so they show whether an improvement is real.</p>
+
+  <button id="run">Run test suite</button>
+  <button id="csv" disabled>Download CSV</button>
+  <button id="json" disabled>Download JSON</button>
+  <a href="/">Back to the checker</a>
+
+  <p id="status"></p>
+  <p id="error" class="error"></p>
+
+  <div id="results" hidden>
+    <h2>Results</h2>
+    <table id="headline"><tbody></tbody></table>
+
+    <h2>By kind of receipt</h2>
+    <table id="kinds"><thead><tr><th>Kind</th><th>Passed</th></tr></thead><tbody></tbody></table>
+
+    <h2>Failures</h2>
+    <p id="nofail" class="good" hidden>No failures.</p>
+    <table id="failures" hidden>
+      <thead><tr><th>Case</th><th>Split</th><th>Kind</th><th>Category</th><th>Detail</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <h2>All cases</h2>
+    <table id="all">
+      <thead>
+        <tr><th>Case</th><th>Split</th><th>Kind</th><th>Result</th><th>Cost</th><th>Time</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    const runButton = document.getElementById("run");
+    const csvButton = document.getElementById("csv");
+    const jsonButton = document.getElementById("json");
+    const statusEl = document.getElementById("status");
+    const errorEl = document.getElementById("error");
+    let lastResult = null;
+
+    const FIELDS = ["vendor", "date", "subtotal", "tax", "total"];
+
+    function pct(r) {
+      return r.total ? `${r.passed}/${r.total} (${Math.round((100 * r.passed) / r.total)}%)` : "n/a";
+    }
+
+    function cell(text, className) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (className) td.className = className;
+      return td;
+    }
+
+    function addRow(tbody, cells) {
+      const tr = document.createElement("tr");
+      cells.forEach(c => tr.append(c));
+      tbody.append(tr);
+    }
+
+    function clear(tbody) {
+      tbody.replaceChildren();
+    }
+
+    runButton.addEventListener("click", async () => {
+      errorEl.textContent = "";
+      statusEl.textContent = "Running the suite. This takes about 20 seconds.";
+      runButton.disabled = true;
+      try {
+        const res = await fetch("/api/suite", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(typeof data.detail === "string" ? data.detail : "Request was rejected.");
+        }
+        lastResult = data;
+        render(data);
+        csvButton.disabled = false;
+        jsonButton.disabled = false;
+        statusEl.textContent = "Done.";
+      } catch (e) {
+        statusEl.textContent = "";
+        errorEl.textContent = e.message;
+      } finally {
+        runButton.disabled = false;
+      }
+    });
+
+    function render(data) {
+      const s = data.summary;
+      document.getElementById("results").hidden = false;
+
+      const head = document.querySelector("#headline tbody");
+      clear(head);
+      const lines = [
+        ["Model", s.model],
+        ["Overall", pct(s.overall)],
+        ["Tune cases", pct(s.by_split.tune)],
+        ["Holdout cases", pct(s.by_split.holdout)],
+        ...FIELDS.map(f => [`Field accuracy: ${f}`, pct(s.field_accuracy[f])]),
+        ["Field accuracy: all fields", pct(s.field_accuracy.all)],
+        ["Problems the checks should flag", `${s.flags.caught} of ${s.flags.expected} caught`],
+        ["Problems flagged that should not be", s.flags.false],
+        ["Cases where the model call failed", s.failed_calls],
+        ["Tokens", `${s.input_tokens} in, ${s.output_tokens} out`],
+        ["Cost of this run", "$" + s.cost_dollars.toFixed(6)],
+        ["Time", `${s.wall_seconds} s total, ${s.avg_seconds_per_case} s average, ${s.max_seconds_per_case} s slowest`],
+      ];
+      for (const [label, value] of lines) {
+        const th = document.createElement("th");
+        th.textContent = label;
+        addRow(head, [th, cell(value)]);
+      }
+
+      const kinds = document.querySelector("#kinds tbody");
+      clear(kinds);
+      for (const [kind, r] of Object.entries(s.by_kind)) {
+        addRow(kinds, [cell(kind), cell(pct(r), r.passed === r.total ? "good" : "bad")]);
+      }
+
+      const failTable = document.getElementById("failures");
+      const failBody = failTable.querySelector("tbody");
+      clear(failBody);
+      failTable.hidden = data.failures.length === 0;
+      document.getElementById("nofail").hidden = data.failures.length !== 0;
+      for (const f of data.failures) {
+        addRow(failBody, [cell(f.id), cell(f.split), cell(f.kind), cell(f.category, "bad"), cell(f.detail)]);
+      }
+
+      const all = document.querySelector("#all tbody");
+      clear(all);
+      for (const c of data.cases) {
+        addRow(all, [
+          cell(c.id), cell(c.split), cell(c.kind),
+          cell(c.passed ? "Pass" : "Fail", c.passed ? "good" : "bad"),
+          cell("$" + c.cost_dollars.toFixed(6)), cell(c.seconds + " s"),
+        ]);
+      }
+    }
+
+    function csvCell(value) {
+      let text = value === null || value === undefined ? "" : String(value);
+      // A leading = + - or @ can run as a formula when a CSV is opened in a spreadsheet.
+      if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+      if (/[",\n\r]/.test(text)) text = '"' + text.replace(/"/g, '""') + '"';
+      return text;
+    }
+
+    function buildCsv(data) {
+      const header = ["id", "split", "kind", "passed", "failure_categories",
+        ...FIELDS.map(f => `${f}_outcome`),
+        "expected_flags", "found_flags", "input_tokens", "output_tokens", "cost_dollars", "seconds"];
+      const rows = data.cases.map(c => [
+        c.id, c.split, c.kind, c.passed,
+        c.failures.map(f => f.category).join(";"),
+        ...FIELDS.map(f => (c.field_outcomes ? c.field_outcomes[f] : "not_evaluated")),
+        c.expected_flags.join(";"), c.found_flags.join(";"),
+        c.input_tokens, c.output_tokens, c.cost_dollars.toFixed(6), c.seconds,
+      ]);
+      return [header, ...rows].map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    }
+
+    function download(filename, text, type) {
+      const url = URL.createObjectURL(new Blob([text], { type }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    csvButton.addEventListener("click", () => {
+      if (lastResult) download("test-results.csv", buildCsv(lastResult), "text/csv");
+    });
+    jsonButton.addEventListener("click", () => {
+      if (lastResult) download("test-results.json", JSON.stringify(lastResult, null, 2), "application/json");
+    });
+  </script>
+</body>
+</html>
