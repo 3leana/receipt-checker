@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt Checker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    textarea { width: 100%; height: 140px; box-sizing: border-box; padding: 0.5rem; font: inherit; }
+    button { margin-top: 0.5rem; padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: 0.6; }
+    pre { white-space: pre-wrap; background: #f4f4f4; padding: 0.75rem; border-radius: 6px; }
+    table { border-collapse: collapse; margin-top: 1rem; }
+    td, th { border: 1px solid #ccc; padding: 0.35rem 0.75rem; text-align: left; }
+    .error { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>Receipt Checker</h1>
+  <p>Use fake data only. Nothing you type is stored.</p>
+
+  <textarea id="input" maxlength="4000" placeholder="Type or paste text here"></textarea>
+  <br>
+  <button id="run">Run</button>
+
+  <p id="error" class="error"></p>
+  <pre id="reply" hidden></pre>
+
+  <table id="metrics" hidden>
+    <tr><th>Model</th><td id="m-model"></td></tr>
+    <tr><th>Input tokens</th><td id="m-in"></td></tr>
+    <tr><th>Output tokens</th><td id="m-out"></td></tr>
+    <tr><th>Cost</th><td id="m-cost"></td></tr>
+    <tr><th>Time</th><td id="m-time"></td></tr>
+  </table>
+
+  <script>
+    const button = document.getElementById("run");
+    const errorEl = document.getElementById("error");
+    const replyEl = document.getElementById("reply");
+    const metricsEl = document.getElementById("metrics");
+
+    button.addEventListener("click", async () => {
+      const text = document.getElementById("input").value.trim();
+      errorEl.textContent = "";
+      if (!text) {
+        errorEl.textContent = "Enter some text first.";
+        return;
+      }
+
+      button.disabled = true;
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const detail = typeof data.detail === "string" ? data.detail : "Request was rejected.";
+          throw new Error(detail);
+        }
+
+        // textContent, not innerHTML, so model output can never inject markup.
+        replyEl.textContent = data.reply;
+        replyEl.hidden = false;
+        document.getElementById("m-model").textContent = data.model;
+        document.getElementById("m-in").textContent = data.input_tokens;
+        document.getElementById("m-out").textContent = data.output_tokens;
+        document.getElementById("m-cost").textContent = "$" + data.cost_dollars.toFixed(6);
+        document.getElementById("m-time").textContent = data.seconds + " s";
+        metricsEl.hidden = false;
+      } catch (e) {
+        errorEl.textContent = e.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
