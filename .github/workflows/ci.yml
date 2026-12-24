@@ -1,0 +1,47 @@
+# On every push: run the tests. On main, when the tests pass and AWS is set up, also update the
+# live Lambda function. The tests use fake model replies, so no API key is needed here.
+name: test-and-deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  deploy:
+    needs: test
+    # Only on main, never for pull requests, and only once the AWS role variable exists.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # lets this job ask AWS for short-lived access, so no stored key is needed
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python build_lambda.py
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+      - name: Upload the new code to Lambda
+        run: |
+          aws lambda update-function-code --function-name receipt-checker --zip-file fileb://dist/receipt-checker.zip
+          aws lambda wait function-updated --function-name receipt-checker
