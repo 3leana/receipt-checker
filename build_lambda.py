@@ -3,8 +3,8 @@
 Run from the project folder:   python build_lambda.py
 
 Lambda runs Linux, so the libraries are downloaded as Linux builds even when this runs on
-Windows. Only the app code and the static page go in. The .env file, the tests and the test-suite
-data are left out on purpose, so no key can end up in the zip.
+Windows. The app code, the static pages and the test-suite data (answer keys and fake receipt
+images) go in. The .env file and the tests are left out on purpose, so no key can end up in the zip.
 """
 import shutil
 import subprocess
@@ -41,6 +41,9 @@ def main():
         shutil.copy2(ROOT / name, BUILD / name)
     for name in CODE_DIRS:
         shutil.copytree(ROOT / name, BUILD / name)
+    # The suite reads the answer keys and receipt images. The scripts that generate them stay out.
+    shutil.copytree(ROOT / "data", BUILD / "data",
+                    ignore=shutil.ignore_patterns("generate_*.py", "__pycache__"))
 
     for junk in list(BUILD.rglob("__pycache__")) + list(BUILD.rglob("tests")):
         shutil.rmtree(junk, ignore_errors=True)

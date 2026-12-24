@@ -174,3 +174,54 @@ def test_a_malformed_request_does_not_use_up_the_allowance(monkeypatch):
 
     assert http.post("/api/check", json={"text": "   "}).status_code == 422
     assert http.post("/api/check", json={"text": "a"}).status_code == 200
+
+
+def refused_suite(limits):
+    with pytest.raises(HTTPException) as info:
+        limits.charge_suite()
+    return info.value
+
+
+def test_suite_runs_are_capped_per_day_and_reset_at_midnight_utc():
+    clock = Clock()
+    limits = Limits(suite_daily_cap=2, clock=clock)
+    limits.charge_suite()
+    limits.charge_suite()
+    error = refused_suite(limits)
+    assert error.status_code == 429
+    assert "limit of 2 runs" in error.detail
+
+    clock.now += 24 * HOUR
+    limits.charge_suite()  # a new day
+
+
+def test_suite_cap_of_zero_allows_no_runs():
+    assert refused_suite(Limits(suite_daily_cap=0, clock=Clock())).status_code == 429
+
+
+def test_suite_cap_still_obeys_the_kill_switch_and_the_off_switch():
+    assert refused_suite(Limits(kill_switch=True)).status_code == 503
+    assert refused_suite(Limits(enable_suite=False)).status_code == 403
+
+
+def test_suite_cap_is_read_from_the_environment():
+    assert Limits.from_env({"SUITE_DAILY_CAP": "3"}).suite_daily_cap == 3
+    assert Limits.from_env({}).suite_daily_cap == 10
+    assert Limits.from_env({"SUITE_DAILY_CAP": "lots"}).suite_daily_cap == 10
+
+
+def test_suite_endpoint_stops_at_the_daily_cap_and_a_refusal_starts_no_cooldown(monkeypatch):
+    monkeypatch.setattr(app_module, "limits", Limits(suite_daily_cap=1))
+    monkeypatch.setattr(app_module, "_last_suite_finished", float("-inf"))
+    monkeypatch.setattr(app_module, "run_suite", lambda *args, **kwargs: {"ok": True})
+    http = TestClient(app_module.app)
+
+    assert http.post("/api/suite").json() == {"ok": True}
+
+    monkeypatch.setattr(app_module, "_last_suite_finished", float("-inf"))  # skip the one-minute wait
+    res = http.post("/api/suite")
+    assert res.status_code == 429
+    assert "limit of 1 runs" in res.json()["detail"]
+    assert app_module._last_suite_finished == float("-inf")  # the refused request started no cooldown
+    assert app_module._suite_lock.acquire(blocking=False)  # and the lock was released
+    app_module._suite_lock.release()

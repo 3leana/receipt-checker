@@ -94,10 +94,14 @@ def run_guarded(make_result):
         raise HTTPException(status_code=429, detail=f"Wait {int(wait) + 1} more seconds before running the suite again.")
     if not _suite_lock.acquire(blocking=False):
         raise HTTPException(status_code=429, detail="A suite run is already in progress.")
+    started = False
     try:
+        limits.charge_suite()  # counts one run for today, or refuses
+        started = True
         return make_result()
     finally:
-        _last_suite_finished = time.monotonic()
+        if started:
+            _last_suite_finished = time.monotonic()
         _suite_lock.release()
 
 

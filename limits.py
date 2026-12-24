@@ -5,6 +5,7 @@ changed without touching the code.
     DAILY_CAP=500        most receipts read per day, across all visitors (resets at midnight UTC)
     VISITOR_HOURLY_CAP=30  most receipts one visitor can have read in any rolling hour
     ENABLE_SUITE=0       turn off the test suite buttons (they cost 43 model calls per run)
+    SUITE_DAILY_CAP=10   most test suite runs per day, across all visitors (resets at midnight UTC)
     TRUST_PROXY_HEADER=1 identify visitors by X-Forwarded-For (only behind a proxy you control)
 
 One receipt is one model call, so the caps count receipts, not requests. A receipt is counted
@@ -40,16 +41,19 @@ def _number(value, default):
 
 class Limits:
     def __init__(self, kill_switch=False, daily_cap=500, visitor_hourly_cap=30,
-                 enable_suite=True, trust_proxy_header=False, clock=time.time):
+                 enable_suite=True, trust_proxy_header=False, suite_daily_cap=10, clock=time.time):
         self.kill_switch = kill_switch
         self.daily_cap = daily_cap
         self.visitor_hourly_cap = visitor_hourly_cap
         self.enable_suite = enable_suite
         self.trust_proxy_header = trust_proxy_header
+        self.suite_daily_cap = suite_daily_cap
         self._clock = clock
         self._lock = threading.Lock()
         self._day = None
         self._day_count = 0
+        self._suite_day = None
+        self._suite_count = 0
         self._visitors = {}  # visitor id -> deque of (time, receipts)
 
     @classmethod
@@ -61,6 +65,7 @@ class Limits:
             visitor_hourly_cap=_number(env.get("VISITOR_HOURLY_CAP"), 30),
             enable_suite=_flag(env.get("ENABLE_SUITE", "1")),
             trust_proxy_header=_flag(env.get("TRUST_PROXY_HEADER", "0")),
+            suite_daily_cap=_number(env.get("SUITE_DAILY_CAP"), 10),
         )
 
     def visitor_id(self, request):
@@ -76,6 +81,20 @@ class Limits:
             raise HTTPException(status_code=503, detail="This demo is switched off right now.")
         if not self.enable_suite:
             raise HTTPException(status_code=403, detail="The test suite is turned off on this site. Run it on your own computer.")
+
+    def charge_suite(self):
+        """Count one test suite run for today, or refuse. Call just before the run starts."""
+        self.require_suite()
+        today = datetime.fromtimestamp(self._clock(), timezone.utc).strftime("%Y-%m-%d")
+        with self._lock:
+            if today != self._suite_day:
+                self._suite_day, self._suite_count = today, 0
+            if self._suite_count >= self.suite_daily_cap:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"The test suite has reached its limit of {self.suite_daily_cap} runs for today. Please come back tomorrow.",
+                )
+            self._suite_count += 1
 
     def charge(self, visitor, receipts):
         """Count this many receipts for this visitor, or refuse. Call before reading anything."""
