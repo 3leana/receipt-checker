@@ -2,3 +2,4 @@
 pytest
 httpx
 pillow>=10.1
+mangum

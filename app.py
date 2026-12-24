@@ -2,6 +2,7 @@ import os
 import threading
 import time
 from datetime import date
+from pathlib import Path
 
 import anthropic
 from dotenv import load_dotenv
@@ -115,4 +116,4 @@ def suite_photos():
 
 
 # Keep this last so the API routes above are matched first.
-app.mount("/", StaticFiles(directory="static", html=True), name="static")
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")

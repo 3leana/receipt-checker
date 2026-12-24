@@ -1,0 +1,5 @@
+# What the live site needs. Smaller than requirements.txt: no uvicorn (Lambda is the server).
+fastapi
+anthropic
+python-dotenv
+mangum
