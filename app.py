@@ -31,7 +31,18 @@ _suite_lock = threading.Lock()
 _last_suite_finished = float("-inf")
 
 # The key is read from the environment on the server. It never reaches the browser.
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", "missing"))
+client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", "missing"), max_retries=4)
+
+# How many receipts are sent to the model at the same time (MODEL_WORKERS, 1 to 8, default 4).
+# One at a time is slowest and gentlest. If the model ever answers "too many requests", lower it.
+def _workers(value):
+    try:
+        return max(1, min(8, int(str(value).strip())))
+    except ValueError:
+        return 4
+
+
+MODEL_WORKERS = _workers(os.environ.get("MODEL_WORKERS", "4"))
 
 app = FastAPI()
 
@@ -62,7 +73,7 @@ def check(req: CheckRequest, request: Request):
     if len(chunks) > MAX_RECEIPTS:
         raise HTTPException(status_code=422, detail=f"At most {MAX_RECEIPTS} receipts per run.")
     limits.charge(limits.visitor_id(request), len(chunks))
-    return process_receipts(client, chunks, period)
+    return process_receipts(client, chunks, period, workers=MODEL_WORKERS)
 
 
 class PhotoRequest(BaseModel):
@@ -81,7 +92,7 @@ def check_photos(req: PhotoRequest, request: Request):
         raise HTTPException(status_code=422, detail=str(e))
     limits.charge(limits.visitor_id(request), len(items))
     # The photos are read from the request, sent to the model, and dropped. Nothing is saved.
-    return process_receipts(client, items, period)
+    return process_receipts(client, items, period, workers=MODEL_WORKERS)
 
 
 def run_guarded(make_result):
@@ -107,7 +118,7 @@ def run_guarded(make_result):
 
 @app.post("/api/suite")
 def suite():
-    return run_guarded(lambda: run_suite(client, load_cases()))
+    return run_guarded(lambda: run_suite(client, load_cases(), workers=MODEL_WORKERS))
 
 
 @app.post("/api/suite-photos")
@@ -116,7 +127,7 @@ def suite_photos():
         data = load_photo_cases()
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Photo cases not found. Run: python data/generate_images.py")
-    return run_guarded(lambda: run_suite(client, data, photos=True))
+    return run_guarded(lambda: run_suite(client, data, photos=True, workers=MODEL_WORKERS))
 
 
 # Keep this last so the API routes above are matched first.

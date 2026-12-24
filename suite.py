@@ -43,13 +43,13 @@ def by_condition(scored, data):
     return out
 
 
-def run_suite(client, data, photos=False, image_dir=DATA_DIR):
+def run_suite(client, data, photos=False, image_dir=DATA_DIR, workers=1):
     cases = data["cases"]
     period = (date.fromisoformat(data["period"]["start"]), date.fromisoformat(data["period"]["end"]))
 
     # All cases run together, in order, so duplicate detection sees the whole batch.
     items = photo_items(data, image_dir) if photos else [c["text"] for c in cases]
-    run = process_receipts(client, items, period)
+    run = process_receipts(client, items, period, workers=workers)
     scored = [score_case(c, r) for c, r in zip(cases, run["rows"])]
     if photos:
         for s, c in zip(scored, cases):

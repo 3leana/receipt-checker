@@ -6,6 +6,7 @@ Lambda runs Linux, so the libraries are downloaded as Linux builds even when thi
 Windows. The app code, the static pages and the test-suite data (answer keys and fake receipt
 images) go in. The .env file and the tests are left out on purpose, so no key can end up in the zip.
 """
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,11 @@ def main():
         check=True,
     )
 
+    # Tidy the libraries first. This removes test folders from inside them, so it must run before
+    # our own folders are copied in (the page has a samples/tests folder that has to stay).
+    for junk in list(BUILD.rglob("__pycache__")) + list(BUILD.rglob("tests")):
+        shutil.rmtree(junk, ignore_errors=True)
+
     for name in CODE_FILES:
         shutil.copy2(ROOT / name, BUILD / name)
     for name in CODE_DIRS:
@@ -44,9 +50,6 @@ def main():
     # The suite reads the answer keys and receipt images. The scripts that generate them stay out.
     shutil.copytree(ROOT / "data", BUILD / "data",
                     ignore=shutil.ignore_patterns("generate_*.py", "__pycache__"))
-
-    for junk in list(BUILD.rglob("__pycache__")) + list(BUILD.rglob("tests")):
-        shutil.rmtree(junk, ignore_errors=True)
 
     ZIP_PATH.parent.mkdir(exist_ok=True)
     if ZIP_PATH.exists():
@@ -58,6 +61,12 @@ def main():
 
     names = zipfile.ZipFile(ZIP_PATH).namelist()
     assert not any(Path(n).name.startswith(".env") for n in names), "a .env file got into the zip"
+    # Every picture the page points at must be in the zip, or its tile would show as broken.
+    page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    wanted = {"static" + m for m in re.findall(r'path:\s*"(/samples/[^"]+)"', page)}
+    missing = sorted(wanted - set(names))
+    assert wanted, "found no sample pictures in static/index.html, so the check did not run"
+    assert not missing, f"sample pictures missing from the zip: {missing}"
     size_mb = ZIP_PATH.stat().st_size / 1_000_000
     print(f"Built {ZIP_PATH.relative_to(ROOT)}: {len(names)} files, {size_mb:.1f} MB (limit {LIMIT_MB} MB)")
     if size_mb > LIMIT_MB:
