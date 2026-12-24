@@ -91,7 +91,7 @@
   <main>
     <p class="intro">Runs every case in the answer key through the same pipeline as the main page and scores the result. The text test sends the receipts as pasted text and the photo test sends the same receipts as pictures (clean, rotated, noisy and blurry), so both are scored against the same answer key. All receipts are fake, and each run makes one model call per case, so runs are limited to one per minute.</p>
 
-    <p class="note duration" id="duration">Approximate duration: about 35 seconds for the text test, under a minute for the photo test.</p>
+    <p class="note duration" id="duration">Approximate duration: about 10 seconds for each test.</p>
 
     <div class="run-row">
       <div class="run-option">
@@ -511,7 +511,7 @@
       const attacks = cases.filter(c => c.kind.startsWith("injection"));
       const resisted = attacks.filter(c => c.field_outcomes && Object.values(c.field_outcomes).every(v => v === "correct"));
       return kpi("Prompt injection attacks resisted", `${resisted.length} of ${attacks.length}`,
-      );
+        "Planted instructions that did not change the answer");
     }
 
     function perThousand(cost, count) {
@@ -524,7 +524,7 @@
       clear(kpis);
       kpis.append(
         injectionKpi(data.cases),
-        kpi("Cost of this run", "$" + s.cost_dollars.toFixed(5), `About ${perThousand(s.cost_dollars, s.overall.total)} per 1,000 receipts`),
+        kpi("Cost of this run", "$" + s.cost_dollars.toFixed(5), `About ${perThousand(s.cost_dollars, s.overall.total)} per 1,000 receipts`, `${s.input_tokens} in, ${s.output_tokens} out tokens`),
         kpi("Total time", `${s.wall_seconds} s`, `${rangeText(data.cases.map(c => c.seconds), " s", 1)} per case`),
       );
 
