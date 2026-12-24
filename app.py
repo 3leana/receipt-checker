@@ -5,16 +5,20 @@ from datetime import date
 
 import anthropic
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from extract import split_receipts
 from images import MAX_IMAGES, decode_image
+from limits import Limits
 from pipeline import process_receipts
 from suite import load_cases, load_photo_cases, run_suite
 
 load_dotenv()
+
+# Public-site safeguards: kill switch, daily cap, per-visitor cap, suite on/off. See limits.py.
+limits = Limits.from_env()
 
 MAX_INPUT_CHARS = 4000
 MAX_RECEIPTS = 10
@@ -49,13 +53,14 @@ class CheckRequest(BaseModel):
 
 
 @app.post("/api/check")
-def check(req: CheckRequest):
+def check(req: CheckRequest, request: Request):
     period = resolve_period(req.period_start, req.period_end)
     chunks = split_receipts(req.text)
     if not chunks:
         raise HTTPException(status_code=422, detail="No receipts found.")
     if len(chunks) > MAX_RECEIPTS:
         raise HTTPException(status_code=422, detail=f"At most {MAX_RECEIPTS} receipts per run.")
+    limits.charge(limits.visitor_id(request), len(chunks))
     return process_receipts(client, chunks, period)
 
 
@@ -67,12 +72,13 @@ class PhotoRequest(BaseModel):
 
 
 @app.post("/api/check-photos")
-def check_photos(req: PhotoRequest):
+def check_photos(req: PhotoRequest, request: Request):
     period = resolve_period(req.period_start, req.period_end)
     try:
         items = [decode_image(text) for text in req.images]
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    limits.charge(limits.visitor_id(request), len(items))
     # The photos are read from the request, sent to the model, and dropped. Nothing is saved.
     return process_receipts(client, items, period)
 
@@ -81,6 +87,7 @@ def run_guarded(make_result):
     """Run a suite one at a time, at most once per cooldown. Shared by the text and photo suites."""
     global _last_suite_finished
 
+    limits.require_suite()
     wait = SUITE_COOLDOWN_SECONDS - (time.monotonic() - _last_suite_finished)
     if wait > 0:
         raise HTTPException(status_code=429, detail=f"Wait {int(wait) + 1} more seconds before running the suite again.")
