@@ -109,6 +109,7 @@
         <tbody></tbody>
       </table>
     </div>
+    <div class="actions"><button type="button" class="btn quiet" id="csv">Download CSV</button></div>
     <p class="note" id="photo-note" hidden>The check for instruction-like text only works on pasted text. Code cannot read the words inside a photo.</p>
     <p class="note" id="period"></p>
   </section>
@@ -612,7 +613,12 @@
       return td;
     }
 
+    let lastData = null;
+    let lastLabels = null;
+
     function render(data, labels) {
+      lastData = data;
+      lastLabels = labels;
       const s = data.summary;
       // textContent only, so nothing from the model can inject markup.
       $("t-read").textContent = `${s.read_ok} of ${s.receipts_in}`;
@@ -649,6 +655,48 @@
       }
       $("output").hidden = false;
     }
+    // ---------- download as CSV ----------
+    // Same columns as the table. Opens in Excel or Google Sheets. Built in the browser from the
+    // result already on screen, so nothing extra is sent anywhere.
+    function csvCell(value) {
+      let text = String(value ?? "");
+      // A receipt can contain any text. Cells that start with = + - @ could run as a formula in a
+      // spreadsheet, so they get a leading quote, except plain numbers such as a refund (-4.50).
+      if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = "'" + text;
+      return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+    }
+
+    function buildCsv(data, labels) {
+      const lines = [["Receipt", "Vendor", "Date", "Subtotal", "Tax", "Total", "Problems found"]];
+      for (const row of data.rows) {
+        const f = row.fields || {};
+        let problems;
+        if (!row.ok) problems = row.error || "Could not be read";
+        else if (row.flags.length === 0) problems = "None";
+        else problems = row.flags.map(code => problemText(code, f)).join("; ");
+        lines.push([
+          labels ? labels[row.index - 1] : `#${row.index}`,
+          row.ok ? (f.vendor ?? "") : "",
+          f.date ?? "", f.subtotal ?? "", f.tax ?? "", f.total ?? "",
+          problems,
+        ]);
+      }
+      // The first character tells Excel the file is UTF-8, so accents and symbols stay correct.
+      return "\ufeff" + lines.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    }
+
+    $("csv").addEventListener("click", () => {
+      if (!lastData) return;
+      const blob = new Blob([buildCsv(lastData, lastLabels)], { type: "text/csv;charset=utf-8" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `receipts-checked-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(link.href);
+    });
+
     // ---------- keep the choices after a refresh ----------
     // Everything stays in this browser, on this device. Nothing is sent to the server until you
     // press Check. The text, the input type, the period and the chosen photos come back after a
