@@ -46,7 +46,11 @@
     tr.failed td, tr.failed td.bad, tr.failed td.good { background: #ff4d4d; color: #fff; }
     table.narrow { width: auto; min-width: 440px; }
 
-    .results-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-top: 2.25rem; }
+    #results { scroll-margin-top: 5rem; }   /* keeps the sticky header off the top of the results */
+    .run-kind { display: inline-block; margin: 2.25rem 0 0; padding: 0.3rem 0.9rem; border-radius: 999px; font-size: 0.95rem; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
+    .run-kind.text { background: #111; }
+    .run-kind.photo { background: #1f62c4; }
+    .results-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-top: 0.75rem; }
     .results-head h2 { margin: 0; }
     .results-head small { font-size: 0.85rem; font-weight: 400; margin-left: 0.5rem; }
     .results-head .toggle { margin: 0; }
@@ -125,6 +129,7 @@
     <p id="error" class="error" role="alert"></p>
 
     <div id="results" hidden>
+      <p class="run-kind" id="run-kind"></p>
       <div class="results-head">
         <h2>Results <small class="note" id="model-label"></small></h2>
         <div class="toggle" role="group" aria-label="Results view">
@@ -297,6 +302,10 @@
     async function runSuite(url, name, label) {
       if (running || cooling()) return;
       errorEl.textContent = "";
+      // The previous run's results go away as soon as a new run starts, so a new result is clearly new.
+      $("results").hidden = true;
+      $("downloads").hidden = true;
+      lastResult = null;
       $("wait-timer").textContent = "";
       $("wait-timer").className = "note";
       running = true;
@@ -321,7 +330,12 @@
         lastResult = data;
         lastName = name;
         render(data);
+        const kind = $("run-kind");
+        kind.textContent = label === "photo" ? "Photo test" : "Text test";
+        kind.className = "run-kind " + (label === "photo" ? "photo" : "text");
         $("downloads").hidden = false;
+        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        $("results").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
         const seconds = stop();
         $("run-timer").textContent = `Finished the ${label} test in ${seconds.toFixed(1)} s.`;
         $("announce").textContent = `Finished the ${label} test.`;

@@ -185,9 +185,18 @@
       updateClear();
     });
 
+    // Clearing the input also clears the results shown below it, so the page never shows
+    // results for receipts that are no longer there.
+    function clearResults() {
+      errorEl.textContent = "";
+      $("output").hidden = true;
+      document.querySelector("#results tbody").replaceChildren();
+    }
+
     $("clear-text").addEventListener("click", () => {
       $("input").value = "";
       updateClear();
+      clearResults();
       $("input").focus();
     });
 
@@ -269,10 +278,10 @@
     }
 
     $("clear-photos").addEventListener("click", () => {
-      errorEl.textContent = "";
       photos.forEach(p => URL.revokeObjectURL(p.url));
       photos = [];
       renderThumbs();
+      clearResults();
     });
 
     // Sample receipts are fake. The three everyday ones are dated November and December, and one is
@@ -538,6 +547,7 @@
 
       runButton.disabled = true;
       runButton.textContent = "Checking...";
+      $("output").hidden = true;   // old results go away, so a new result is clearly new
       try {
         const res = await fetch(url, {
           method: "POST",
@@ -551,6 +561,7 @@
           throw new Error(detail);
         }
         render(data, labels);
+        showResults();
       } catch (e) {
         errorEl.textContent = e.message;
       } finally {
@@ -560,6 +571,12 @@
     });
 
     // ---------- results ----------
+    // Bring the colored tiles into view, so it is obvious that a result came in.
+    function showResults() {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      $("output").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    }
+
     function problemText(code, f) {
       if (code === "missing_field") {
         const absent = [];
