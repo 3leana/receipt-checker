@@ -150,7 +150,9 @@
 
     // ---------- mode toggle ----------
     function setMode(next) {
+      const changed = next !== mode;
       mode = next;
+      if (changed) clearResults();   // results belong to the input type they were made from
       $("mode-text").setAttribute("aria-pressed", String(next === "text"));
       $("mode-photo").setAttribute("aria-pressed", String(next === "photo"));
       $("panel-text").hidden = next !== "text";
@@ -244,6 +246,7 @@
     }
 
     function renderThumbs() {
+      saveSoon();
       $("clear-photos").hidden = photos.length === 0;
       updateExpectations();
       syncGallery();
@@ -646,6 +649,74 @@
       }
       $("output").hidden = false;
     }
+    // ---------- keep the choices after a refresh ----------
+    // Everything stays in this browser, on this device. Nothing is sent to the server until you
+    // press Check. The text, the input type, the period and the chosen photos come back after a
+    // refresh. The results do not: press Check again. The Clear buttons also erase what is saved.
+    const SAVE_KEY = "receipt-checker:v1";
+    let restoring = true;
+    let saveTimer = null;
+
+    function openPhotoStore() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open("receipt-checker", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("kv");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function photoStore(action, value) {
+      const db = await openPhotoStore();
+      return new Promise((resolve, reject) => {
+        const store = db.transaction("kv", "readwrite").objectStore("kv");
+        const req = action === "set" ? store.put(value, "photos") : store.get("photos");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function saveSoon() {
+      if (restoring) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveState, 300);
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          mode,
+          text: $("input").value,
+          usePeriod: $("use-period").checked,
+          start: $("p-start").value,
+          end: $("p-end").value,
+          tab: $("tab-samples").getAttribute("aria-selected") === "true" ? "samples" : "upload",
+        }));
+      } catch (e) { /* storage blocked or full: the page still works, it just forgets */ }
+      photoStore("set", photos.map(p => ({ name: p.name, b64: p.b64 }))).catch(() => {});
+    }
+
+    async function restoreState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+        if (saved) {
+          $("input").value = saved.text || "";
+          updateClear();
+          setPeriod(saved.usePeriod ? saved.start : "", saved.usePeriod ? saved.end : "");
+          showTab(saved.tab === "samples" ? "samples" : "upload");
+          setMode(saved.mode === "photo" ? "photo" : "text");
+        }
+        const stored = await photoStore("get");
+        if (Array.isArray(stored)) {
+          photos = stored.slice(0, MAX_PHOTOS).map(p => ({ name: p.name, b64: p.b64, url: "data:image/jpeg;base64," + p.b64 }));
+        }
+      } catch (e) { /* nothing saved, or storage blocked */ }
+      restoring = false;
+      renderThumbs();
+    }
+
+    // Any typing, tick or click may change a choice. Saving is delayed a moment, then reads the page.
+    ["input", "change", "click"].forEach(t => document.addEventListener(t, saveSoon));
+    restoreState();
   </script>
 </body>
 </html>
