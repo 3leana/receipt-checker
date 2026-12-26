@@ -4,7 +4,7 @@ An AI reads receipts. Plain code checks whether what it read makes sense.
 
 **Live site: https://receiptchecker.dev** (fake receipts only, please)
 
-Paste receipt text or upload photos of receipts. The tool pulls out the vendor, date, subtotal, tax and total, then runs checks a bookkeeper would run by eye: does the math add up, is the tax rate plausible, is the date in the period, is anything missing, is the same receipt in twice. Anything odd gets a flag with a plain reason.
+Paste receipt text or upload photos of receipts. The tool pulls out the vendor, date, subtotal, tax and total, then runs checks a bookkeeper would run by eye: does the math add up, is the tax rate plausible, is the date in the period, is anything missing, is the same receipt in twice. Anything odd gets a flag with a plain reason. The details it pulls out (vendor, date, subtotal, tax, total) can be downloaded as a CSV file for a spreadsheet.
 
 I worked in bookkeeping before moving into software, so the part I care about is the checking, not just the reading.
 
@@ -95,6 +95,7 @@ python -m uvicorn app:app --reload
 ```
 
 Open http://127.0.0.1:8000. Run the tests with `python -m pytest -q`. The tests use a fake model, so they cost nothing and need no key.
+
 
 ## Project layout
 
