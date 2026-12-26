@@ -96,8 +96,6 @@ python -m uvicorn app:app --reload
 
 Open http://127.0.0.1:8000. Run the tests with `python -m pytest -q`. The tests use a fake model, so they cost nothing and need no key.
 
-Never commit `.env`. It is in `.gitignore`.
-
 ## Project layout
 
 | File | Purpose |
